@@ -1,0 +1,37 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Coordination / Question / Task Note
+description: Coordinate work, ask a question, or post a lightweight task note (NOT for discovery submissions — use a PR).
+title: "[coord] "
+labels:
+  - coordination
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are for coordination only.**
+        Do **not** submit discovery candidates (`.sbean`, `plan.json`, `.obean`) in Issues — open a Pull Request under `submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/`.
+        Do **not** paste tokens, API keys, or private files here.
+  - type: input
+    id: race_id
+    attributes:
+      label: Race ID (optional)
+      placeholder: "e.g. A01, M03, N03, O02"
+    validations:
+      required: false
+  - type: textarea
+    id: summary
+    attributes:
+      label: Question or coordination note
+      description: Keep concise. Non-exclusive task notes expire and never lock out other contributors.
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This is NOT a discovery submission (discovery candidates go via Pull Request).
+          required: true
+        - label: Participation is unpaid and no secrets or executable code are attached.
+          required: true

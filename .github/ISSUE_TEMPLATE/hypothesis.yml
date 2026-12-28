@@ -1,0 +1,49 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Research Hypothesis / Idea
+description: Share an algorithm hypothesis, structural insight, or search idea (NOT for discovery submissions — use a PR).
+title: "[hypothesis] "
+labels:
+  - hypothesis
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share early ideas or dead ends so others can build on your work. Discovery candidates must be submitted via Pull Request.
+  - type: input
+    id: race_id
+    attributes:
+      label: Race ID
+      placeholder: "e.g. A01, M02, M03, N03, O02"
+    validations:
+      required: true
+  - type: input
+    id: parent_id
+    attributes:
+      label: Frozen baseline or parent ID (if any)
+      placeholder: "e.g. baseline or RTZ-000001"
+    validations:
+      required: false
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Hypothesis / structural observation
+      description: Explain what you expect to improve and what mathematical invariant must remain intact.
+    validations:
+      required: true
+  - type: textarea
+    id: falsification
+    attributes:
+      label: Specific next check
+      description: What bounded local check would confirm or refute this hypothesis?
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This is NOT a discovery submission (discovery candidates go via Pull Request).
+          required: true
+        - label: Participation is unpaid and no executable code or secrets are attached.
+          required: true

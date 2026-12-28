@@ -1,0 +1,14 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.sk
+.tmp/

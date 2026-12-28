@@ -1,0 +1,7 @@
+#@obean version=1
+#@kind optimiser
+#@track optimiser
+# Synthetic fixture strictly for screener unit tests (never placed under submissions/).
+optimiser fixture_opt() {
+  budget 100
+}

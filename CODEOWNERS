@@ -1,0 +1,14 @@
+# Race to Zero — Code Ownership (`race-to-zero/submissions`)
+#
+# Initial repository owner: @Chokyotager (founder).
+# A distinct second independent human security reviewer MUST be added and
+# enforced before enabling RTZ_STAGE_1_2_ENABLED or opening competitive races.
+
+* @Chokyotager
+/.github/ @Chokyotager
+/scripts/ @Chokyotager
+/schemas/ @Chokyotager
+/tests/ @Chokyotager
+/SECURITY.md @Chokyotager
+/AGENTS.md @Chokyotager
+/CONTRIBUTING.md @Chokyotager

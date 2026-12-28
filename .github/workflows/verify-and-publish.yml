@@ -1,0 +1,107 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Gated trusted-branch verification and publication workflow.
+# DISABLED BY DEFAULT: requires explicit repository variable
+# `RTZ_STAGE_1_2_ENABLED == 'true'` AND an asymmetrically signed verifier
+# receipt from pinned `race-to-zero/open-algorithm-agents`.
+# NEVER checks out untrusted PR code in this privileged workflow.
+
+name: Verify and Publish Submission (Gated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Positive numeric Pull Request number to screen and verify."
+        required: true
+        type: string
+      expected_head_sha:
+        description: "Exact 40-char lowercase hex commit SHA of the PR head to bind verification against."
+        required: true
+        type: string
+      verifier_ref:
+        description: "Exact 40-char lowercase hex commit SHA of race-to-zero/open-algorithm-agents verifier."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-publish-pr-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-publish:
+    name: Verify pinned PR head and signed receipt (Stage 1/2 gated)
+    if: ${{ vars.RTZ_STAGE_1_2_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Validate workflow dispatch inputs (fail-closed)
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          VERIFIER_REF: ${{ inputs.verifier_ref }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          pr = os.environ.get("PR_NUMBER", "").strip()
+          head = os.environ.get("EXPECTED_HEAD_SHA", "").strip()
+          vref = os.environ.get("VERIFIER_REF", "").strip()
+          if not re.fullmatch(r"[1-9][0-9]*", pr):
+              raise SystemExit(f"ERROR: invalid pr_number {pr!r}")
+          if not re.fullmatch(r"[0-9a-f]{40}", head):
+              raise SystemExit(f"ERROR: invalid expected_head_sha {head!r}")
+          if not re.fullmatch(r"[0-9a-f]{40}", vref):
+              raise SystemExit(f"ERROR: invalid verifier_ref {vref!r}")
+          PY
+
+      - name: Checkout trusted default branch only (NEVER PR code)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: submissions-main
+          persist-credentials: false
+
+      - name: Checkout pinned open-algorithm-agents verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/open-algorithm-agents
+          ref: ${{ inputs.verifier_ref }}
+          path: verifier
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Re-screen PR via GitHub REST API pinned to expected_head_sha
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: python3 submissions-main/scripts/screen_submission.py --mode pr-api
+
+      - name: Fail closed until signed verifier receipt and dedicated isolated verifier host are wired
+        env:
+          RTZ_STAGE_1_2_ENABLED: ${{ vars.RTZ_STAGE_1_2_ENABLED }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          VERIFIER_REF: ${{ inputs.verifier_ref }}
+        run: |
+          python3 - <<'PY'
+          import os
+          if os.environ.get("RTZ_STAGE_1_2_ENABLED") != "true":
+              raise SystemExit("ERROR: RTZ_STAGE_1_2_ENABLED is not 'true'; refusing publication.")
+          raise SystemExit(
+              "BLOCKED (fail-closed): automated merge and snapshot dispatch require an "
+              "asymmetrically signed verifier receipt from an approved isolated verifier host "
+              "plus incumbent and PR head SHA re-check via open-algorithm-agents/pipeline/pr_intake.py."
+          )
+          PY

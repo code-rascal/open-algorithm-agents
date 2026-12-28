@@ -1,0 +1,999 @@
+#!/usr/bin/env python3
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Pure-stdlib fail-closed PR screener for `race-to-zero/submissions`.
+
+Security guarantees:
+- Zero third-party dependencies, zero dynamic code execution, zero PR checkout.
+- Reads bounded raw bytes from the GitHub REST API (or local descriptor lists in
+  unit tests) and checks file modes, symlinks/gitlinks, forbidden paths,
+  append-only history, executable/binary payloads, size/depth/node limits,
+  duplicate JSON keys, self-declared verdicts/identities, secret leaks, and
+  `.obean` track restrictions.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+from dataclasses import dataclass, field
+import hashlib
+import json
+import math
+import os
+import re
+import sys
+from typing import Any, Mapping, Sequence
+import urllib.error
+import urllib.parse
+import urllib.request
+
+METADATA_SCHEMA_VERSION = "rtz-submission-metadata-v1"
+
+ALLOWED_FILENAMES: frozenset[str] = frozenset({
+    "candidate.sbean",
+    "plan.json",
+    "candidate.obean",
+    "metadata.json",
+    "notes.md",
+})
+
+CANDIDATE_FILENAMES: frozenset[str] = frozenset({
+    "candidate.sbean",
+    "plan.json",
+    "candidate.obean",
+})
+
+FILE_BYTE_LIMITS: dict[str, int] = {
+    "plan.json": 16 * 1024,
+    "candidate.sbean": 32 * 1024,
+    "candidate.obean": 64 * 1024,
+    "metadata.json": 8 * 1024,
+    "notes.md": 16 * 1024,
+}
+MAX_TOTAL_PR_BYTES = 128 * 1024
+MAX_PR_FILES = 4
+MAX_SBEAN_LINES = 400
+MAX_OBEAN_LINES = 1200
+
+MAX_JSON_DEPTH = 10
+MAX_JSON_NODES = 1000
+MAX_ARRAY_LENGTH = 256
+MAX_STRING_LENGTH = 2048
+MAX_INT_ABS = 10**18
+
+ALGORITHM_RACE_RE = re.compile(r"^[A-Z][0-9]{2}$")
+OPTIMISER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
+VERSION_SEG_RE = re.compile(r"^v([1-9][0-9]{0,3})$")
+SUBMISSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+PARENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+BATCH_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+ALLOWED_METADATA_KEYS: frozenset[str] = frozenset({
+    "schema_version",
+    "race_id",
+    "spec_version",
+    "submission_id",
+    "track",
+    "candidate_file",
+    "candidate_sha256",
+    "parent_id",
+    "contract_sha256",
+    "authorship_mode",
+    "search_batch_id",
+    "requested_slot",
+    "request_new_slot",
+    "claimed_cost",
+    "notes_summary",
+    "client_info",
+    "unpaid_ack",
+    "contribution_consent",
+})
+
+REQUIRED_METADATA_KEYS: frozenset[str] = frozenset({
+    "schema_version",
+    "race_id",
+    "spec_version",
+    "submission_id",
+    "track",
+    "candidate_file",
+    "candidate_sha256",
+    "parent_id",
+    "contract_sha256",
+    "authorship_mode",
+    "unpaid_ack",
+    "contribution_consent",
+})
+
+ALLOWED_CLIENT_INFO_KEYS: frozenset[str] = frozenset({"tool", "version", "os"})
+
+FORBIDDEN_KEYS: frozenset[str] = frozenset({
+    # Forged identity / ownership / authority
+    "author",
+    "author_id",
+    "contributor_user_id",
+    "owner",
+    "owner_id",
+    "owner_handle",
+    "handle",
+    "github_id",
+    "user_id",
+    "role",
+    "roles",
+    "is_admin",
+    "is_maintainer",
+    "is_reviewer",
+    "is_staff",
+    "agent_name",
+    "agent_id",
+    "assigned_name",
+    "alias",
+    "transfer_owner",
+    "transfer_to",
+    "new_owner",
+    "override_author",
+    "spoof",
+    # Forged verdicts / evidence / rewards
+    "verdict",
+    "decision",
+    "approved",
+    "approved_by",
+    "record_enabled",
+    "dispatch_enabled",
+    "points",
+    "reward",
+    "score",
+    "timing",
+    "certificate",
+    "proof_receipt",
+    "signature",
+    "signed_by",
+    "receipt",
+    # Executable / hook / path / compiler injection
+    "hook",
+    "hooks",
+    "init_hook",
+    "initializer",
+    "extern",
+    "externs",
+    "callback",
+    "callbacks",
+    "cflags",
+    "compiler_flags",
+    "oracle",
+    "cache_blob",
+    "path",
+    "file",
+    "filename",
+    "filepath",
+    "script",
+    "code",
+    "kernel",
+    "source",
+    "binary",
+    "executable",
+    "plugin",
+    "tactic",
+    "import",
+    "imports",
+    "url",
+    "uri",
+    "command",
+    "cmd",
+    "shell",
+})
+
+FORBIDDEN_PATH_PREFIXES: tuple[str, ...] = (
+    ".github/",
+    "scripts/",
+    "schemas/",
+    "tests/",
+    "checkers/",
+    "challenges/",
+    "security/",
+    "bench/",
+    "tools/",
+    "pipeline/",
+    "worker/",
+    "events/",
+    "snapshots/",
+    "transparency/",
+    "CODEOWNERS",
+    "LICENSE",
+    "README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+)
+
+FORBIDDEN_EXTENSIONS: tuple[str, ...] = (
+    ".py", ".pyw", ".pyc", ".sh", ".bash", ".zsh", ".fish", ".ps1", ".bat", ".cmd",
+    ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".astro",
+    ".lean", ".olean", ".bean", ".gbean", ".cbean",
+    ".cu", ".cuh", ".ptx", ".cubin", ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp",
+    ".rs", ".go", ".java", ".rb", ".pl", ".php", ".lua",
+    ".so", ".dll", ".dylib", ".exe", ".elf", ".wasm", ".o", ".a", ".lib",
+    ".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".7z", ".rar",
+    ".pkl", ".pickle", ".pt", ".pth", ".safetensors", ".onnx", ".bin", ".hook",
+    ".pem", ".key", ".sk", ".crt", ".pfx", ".p12",
+    ".yml", ".yaml", ".toml", ".ini", ".cfg", ".xml", ".html", ".svg",
+)
+
+BINARY_MAGIC_PREFIXES: tuple[bytes, ...] = (
+    b"\x7fELF",
+    b"MZ",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+    b"PK\x03\x04",
+    b"PK\x05\x06",
+    b"\x1f\x8b",
+    b"BZh",
+    b"\xfd7zXZ\x00",
+    b"(\xb5/\xfd",
+    b"\x00asm",
+    b"#!",
+)
+
+_SBEAN_FORBIDDEN_RE = re.compile(
+    r"\b(?:extern|import|unsafe|syscall|exec|eval|popen|subprocess|os\.|__import__|"
+    r"ffi|ctypes|dlopen|inline_asm|cuda|ptx|cubin)\b",
+    re.IGNORECASE,
+)
+
+_SECRET_LEAK_RE = re.compile(
+    r"(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9]{20,}|"
+    r"github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|"
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)"
+)
+
+_NOTES_EXEC_FENCE_RE = re.compile(
+    r"```\s*(?:sh|bash|zsh|shell|powershell|ps1|bat|cmd|python|py|js|javascript|ts|typescript|"
+    r"lean|cuda|cu|c|cpp|rust|go|bean|gbean|cbean)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class PRFileEntry:
+    """Bounded descriptor for one changed file in a submission PR."""
+
+    path: str
+    status: str = "added"
+    mode: str = "100644"
+    file_type: str = "file"  # "file" | "symlink" | "submodule" | "dir"
+    size_bytes: int | None = None
+    content_bytes: bytes | None = None
+    is_existing_accepted: bool = False
+
+
+@dataclass
+class ScreenResult:
+    """Structured deterministic screening result."""
+
+    ok: bool
+    submission_dir: str | None = None
+    race_id: str | None = None
+    spec_version: int | None = None
+    submission_id: str | None = None
+    track: str | None = None
+    candidate_file: str | None = None
+    candidate_sha256: str | None = None
+    metadata: dict[str, Any] | None = None
+    files_checked: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "submission_dir": self.submission_dir,
+            "race_id": self.race_id,
+            "spec_version": self.spec_version,
+            "submission_id": self.submission_id,
+            "track": self.track,
+            "candidate_file": self.candidate_file,
+            "candidate_sha256": self.candidate_sha256,
+            "files_checked": list(self.files_checked),
+            "errors": list(self.errors),
+        }
+
+
+def parse_strict_json(raw: bytes, *, label: str) -> Any:
+    """Parse UTF-8 JSON rejecting duplicate keys, NaN/Infinity, and excessive size/depth."""
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{label}: invalid UTF-8 ({exc}).") from exc
+
+    def _no_dup_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f"{label}: duplicate JSON key {k!r}.")
+            obj[k] = v
+        return obj
+
+    def _reject_const(token: str) -> Any:
+        raise ValueError(f"{label}: non-finite JSON constant {token!r} rejected.")
+
+    try:
+        parsed = json.loads(
+            text,
+            object_pairs_hook=_no_dup_pairs,
+            parse_constant=_reject_const,
+        )
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{label}: malformed JSON ({exc.msg} at line {exc.lineno}).") from exc
+
+    nodes = 0
+
+    def _walk(val: Any, depth: int) -> None:
+        nonlocal nodes
+        nodes += 1
+        if nodes > MAX_JSON_NODES:
+            raise ValueError(f"{label}: JSON exceeds MAX_JSON_NODES ({MAX_JSON_NODES}).")
+        if depth > MAX_JSON_DEPTH:
+            raise ValueError(f"{label}: JSON exceeds MAX_JSON_DEPTH ({MAX_JSON_DEPTH}).")
+        if isinstance(val, dict):
+            for k, v in val.items():
+                if not isinstance(k, str) or len(k) > 128:
+                    raise ValueError(f"{label}: invalid JSON key {k!r}.")
+                _walk(v, depth + 1)
+        elif isinstance(val, list):
+            if len(val) > MAX_ARRAY_LENGTH:
+                raise ValueError(f"{label}: JSON array exceeds MAX_ARRAY_LENGTH ({MAX_ARRAY_LENGTH}).")
+            for item in val:
+                _walk(item, depth + 1)
+        elif isinstance(val, bool) or val is None:
+            return
+        elif isinstance(val, int):
+            if abs(val) > MAX_INT_ABS:
+                raise ValueError(f"{label}: JSON integer exceeds MAX_INT_ABS ({MAX_INT_ABS}).")
+        elif isinstance(val, float):
+            if not math.isfinite(val):
+                raise ValueError(f"{label}: non-finite float rejected.")
+        elif isinstance(val, str):
+            if len(val) > MAX_STRING_LENGTH:
+                raise ValueError(f"{label}: JSON string exceeds MAX_STRING_LENGTH ({MAX_STRING_LENGTH}).")
+            if "\x00" in val:
+                raise ValueError(f"{label}: NUL byte inside JSON string rejected.")
+        else:
+            raise ValueError(f"{label}: unsupported JSON value type {type(val).__name__}.")
+
+    _walk(parsed, 0)
+    return parsed
+
+
+def _check_forbidden_keys_recursive(obj: Any, *, label: str, errors: list[str], path: str = "$") -> None:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            low = k.lower()
+            if low in FORBIDDEN_KEYS:
+                errors.append(f"{label}: forbidden self-declared/unsafe key {path}.{k!r} rejected.")
+            _check_forbidden_keys_recursive(v, label=label, errors=errors, path=f"{path}.{k}")
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _check_forbidden_keys_recursive(item, label=label, errors=errors, path=f"{path}[{idx}]")
+
+
+def _validate_path_syntax(raw_path: str) -> tuple[str | None, str | None]:
+    if not isinstance(raw_path, str) or not raw_path:
+        return None, "Empty file path rejected."
+    if "\x00" in raw_path or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_path):
+        return None, f"Control/NUL character rejected in path {raw_path!r}."
+    if "\\" in raw_path:
+        return None, f"Backslash rejected in path {raw_path!r}."
+    if raw_path.startswith("/") or (len(raw_path) >= 2 and raw_path[1] == ":"):
+        return None, f"Absolute path rejected: {raw_path!r}."
+    parts = raw_path.split("/")
+    if any(p == "" or p == "." or p == ".." or p.startswith(".") for p in parts):
+        return None, f"Non-canonical, hidden, or traversal segment rejected in path {raw_path!r}."
+    return "/".join(parts), None
+
+
+def _is_forbidden_repo_path(norm_path: str) -> str | None:
+    low = norm_path.lower()
+    for pref in FORBIDDEN_PATH_PREFIXES:
+        pl = pref.lower()
+        if pl.endswith("/"):
+            if low.startswith(pl):
+                return f"Protected path prefix {pref!r} cannot be modified by a submission PR."
+        else:
+            if low == pl or low.startswith(pl + "/"):
+                return f"Protected repository file {pref!r} cannot be modified by a submission PR."
+    if low == "submissions/readme.md" or low == "submissions/.gitkeep":
+        return "Protected submissions/ index file cannot be modified by a submission PR."
+    return None
+
+
+def _check_binary_magic(data: bytes, *, label: str, errors: list[str]) -> None:
+    if b"\x00" in data:
+        errors.append(f"{label}: NUL byte detected (binary payload rejected).")
+        return
+    for magic in BINARY_MAGIC_PREFIXES:
+        if data.startswith(magic):
+            errors.append(f"{label}: binary/executable header ({magic!r}) rejected.")
+            return
+
+
+def _validate_metadata(
+    meta: Any,
+    *,
+    path_race: str,
+    path_spec_version: int,
+    path_sub_id: str,
+    present_candidate_files: list[str],
+    candidate_bytes: bytes | None,
+    errors: list[str],
+) -> dict[str, Any] | None:
+    if not isinstance(meta, dict):
+        errors.append("metadata.json: root must be a JSON object.")
+        return None
+
+    _check_forbidden_keys_recursive(meta, label="metadata.json", errors=errors)
+
+    unknown = sorted(set(meta.keys()) - ALLOWED_METADATA_KEYS)
+    if unknown:
+        errors.append(f"metadata.json: unknown field(s) rejected: {unknown}.")
+
+    missing = sorted(REQUIRED_METADATA_KEYS - set(meta.keys()))
+    if missing:
+        errors.append(f"metadata.json: missing required field(s): {missing}.")
+
+    if meta.get("schema_version") != METADATA_SCHEMA_VERSION:
+        errors.append(
+            f"metadata.json: schema_version must be {METADATA_SCHEMA_VERSION!r}, got {meta.get('schema_version')!r}."
+        )
+
+    track = meta.get("track")
+    if track not in ("algorithm", "optimiser"):
+        errors.append(f"metadata.json: track must be 'algorithm' or 'optimiser', got {track!r}.")
+
+    race_id = meta.get("race_id")
+    if race_id != path_race:
+        errors.append(f"metadata.json: race_id {race_id!r} does not match path race {path_race!r}.")
+    if track == "algorithm" and (not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id)):
+        errors.append(f"metadata.json: algorithm track requires race_id matching ^[A-Z][0-9]{{2}}$, got {race_id!r}.")
+    if track == "optimiser" and (not isinstance(race_id, str) or not OPTIMISER_RACE_RE.fullmatch(race_id)):
+        errors.append(f"metadata.json: optimiser track requires race_id starting with 'OPT-', got {race_id!r}.")
+
+    spec_ver = meta.get("spec_version")
+    if isinstance(spec_ver, bool) or not isinstance(spec_ver, int) or spec_ver < 1 or spec_ver > 9999:
+        errors.append(f"metadata.json: spec_version must be an integer in [1, 9999], got {spec_ver!r}.")
+    elif spec_ver != path_spec_version:
+        errors.append(
+            f"metadata.json: spec_version {spec_ver} does not match path version v{path_spec_version}."
+        )
+
+    sub_id = meta.get("submission_id")
+    if sub_id != path_sub_id:
+        errors.append(
+            f"metadata.json: submission_id {sub_id!r} does not match path directory {path_sub_id!r}."
+        )
+
+    cand_file = meta.get("candidate_file")
+    if cand_file not in CANDIDATE_FILENAMES:
+        errors.append(f"metadata.json: invalid candidate_file {cand_file!r}.")
+    elif track == "algorithm" and cand_file == "candidate.obean":
+        errors.append("metadata.json: .obean candidates are forbidden outside the optimiser track.")
+    elif track == "optimiser" and cand_file != "candidate.obean":
+        errors.append("metadata.json: optimiser track submissions must use candidate.obean.")
+
+    if len(present_candidate_files) == 1 and cand_file != present_candidate_files[0]:
+        errors.append(
+            f"metadata.json: candidate_file {cand_file!r} does not match uploaded file {present_candidate_files[0]!r}."
+        )
+
+    cand_sha = meta.get("candidate_sha256")
+    if not isinstance(cand_sha, str) or not SHA256_RE.fullmatch(cand_sha):
+        errors.append("metadata.json: candidate_sha256 must be a 64-character lowercase hex SHA-256.")
+    elif candidate_bytes is not None:
+        actual_sha = hashlib.sha256(candidate_bytes).hexdigest()
+        if cand_sha != actual_sha:
+            errors.append(
+                f"metadata.json: candidate_sha256 mismatch (declared {cand_sha}, actual {actual_sha})."
+            )
+
+    parent_id = meta.get("parent_id")
+    if parent_id is not None and (not isinstance(parent_id, str) or not PARENT_ID_RE.fullmatch(parent_id)):
+        errors.append(f"metadata.json: invalid parent_id {parent_id!r}.")
+
+    contract_sha = meta.get("contract_sha256")
+    if contract_sha is not None and (not isinstance(contract_sha, str) or not SHA256_RE.fullmatch(contract_sha)):
+        errors.append("metadata.json: contract_sha256 must be null or a 64-char lowercase hex SHA-256.")
+
+    if meta.get("authorship_mode") not in ("human", "ai_assisted", "agent"):
+        errors.append("metadata.json: authorship_mode must be 'human', 'ai_assisted', or 'agent'.")
+
+    batch_id = meta.get("search_batch_id")
+    if batch_id is not None and (not isinstance(batch_id, str) or not BATCH_ID_RE.fullmatch(batch_id)):
+        errors.append("metadata.json: invalid search_batch_id.")
+
+    req_slot = meta.get("requested_slot")
+    if req_slot is not None and (isinstance(req_slot, bool) or not isinstance(req_slot, int) or req_slot < 1 or req_slot > 1000):
+        errors.append("metadata.json: requested_slot must be null or an integer in [1, 1000].")
+
+    if "request_new_slot" in meta and not isinstance(meta["request_new_slot"], bool):
+        errors.append("metadata.json: request_new_slot must be a boolean.")
+
+    claimed_cost = meta.get("claimed_cost")
+    if claimed_cost is not None and (isinstance(claimed_cost, bool) or not isinstance(claimed_cost, int) or claimed_cost < 0 or claimed_cost > MAX_INT_ABS):
+        errors.append("metadata.json: claimed_cost must be null or a non-negative integer.")
+
+    if "notes_summary" in meta:
+        ns = meta["notes_summary"]
+        if not isinstance(ns, str) or len(ns) > 280:
+            errors.append("metadata.json: notes_summary must be a string <= 280 characters.")
+        elif _SECRET_LEAK_RE.search(ns):
+            errors.append("metadata.json: potential credential/token detected in notes_summary.")
+
+    if "client_info" in meta:
+        ci = meta["client_info"]
+        if not isinstance(ci, dict):
+            errors.append("metadata.json: client_info must be an object.")
+        else:
+            extra_ci = sorted(set(ci.keys()) - ALLOWED_CLIENT_INFO_KEYS)
+            if extra_ci:
+                errors.append(f"metadata.json: unknown client_info field(s): {extra_ci}.")
+            for k, v in ci.items():
+                if not isinstance(v, str) or not v or len(v) > 64:
+                    errors.append(f"metadata.json: client_info.{k} must be a non-empty string <= 64 chars.")
+
+    if meta.get("unpaid_ack") is not True:
+        errors.append("metadata.json: unpaid_ack must be strictly true.")
+    if meta.get("contribution_consent") is not True:
+        errors.append("metadata.json: contribution_consent must be strictly true.")
+
+    return meta
+
+
+def _validate_candidate_payload(
+    filename: str,
+    raw: bytes,
+    *,
+    track: str | None,
+    errors: list[str],
+) -> None:
+    _check_binary_magic(raw, label=filename, errors=errors)
+    if filename == "candidate.obean" and track != "optimiser":
+        errors.append("candidate.obean is strictly rejected outside the optimiser track (OPT-*).")
+        return
+
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        errors.append(f"{filename}: invalid UTF-8 ({exc}).")
+        return
+
+    if _SECRET_LEAK_RE.search(text):
+        errors.append(f"{filename}: potential credential/token pattern detected.")
+
+    if filename == "plan.json":
+        try:
+            parsed = parse_strict_json(raw, label="plan.json")
+        except ValueError as exc:
+            errors.append(str(exc))
+            return
+        if not isinstance(parsed, dict):
+            errors.append("plan.json: root must be a JSON object.")
+            return
+        _check_forbidden_keys_recursive(parsed, label="plan.json", errors=errors)
+    elif filename == "candidate.sbean":
+        lines = text.splitlines()
+        if len(lines) > MAX_SBEAN_LINES:
+            errors.append(f"candidate.sbean: exceeds MAX_SBEAN_LINES ({MAX_SBEAN_LINES}).")
+        if not lines or not lines[0].strip().startswith("#@sbean version=1"):
+            errors.append("candidate.sbean: must begin with '#@sbean version=1' header.")
+        m = _SBEAN_FORBIDDEN_RE.search(text)
+        if m:
+            errors.append(f"candidate.sbean: forbidden unsafe token {m.group(0)!r} rejected.")
+    elif filename == "candidate.obean":
+        lines = text.splitlines()
+        if len(lines) > MAX_OBEAN_LINES:
+            errors.append(f"candidate.obean: exceeds MAX_OBEAN_LINES ({MAX_OBEAN_LINES}).")
+        if not lines or not lines[0].strip().startswith("#@obean version=1"):
+            errors.append("candidate.obean: must begin with '#@obean version=1' header.")
+        m = _SBEAN_FORBIDDEN_RE.search(text)
+        if m:
+            errors.append(f"candidate.obean: forbidden unsafe token {m.group(0)!r} rejected.")
+
+
+def _validate_notes(raw: bytes, *, errors: list[str]) -> None:
+    _check_binary_magic(raw, label="notes.md", errors=errors)
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        errors.append(f"notes.md: invalid UTF-8 ({exc}).")
+        return
+    if _SECRET_LEAK_RE.search(text):
+        errors.append("notes.md: potential credential/token pattern detected.")
+    if _NOTES_EXEC_FENCE_RE.search(text):
+        errors.append("notes.md: executable code fenced blocks are not permitted in submission notes.")
+
+
+def screen_pr_files(
+    files: Sequence[PRFileEntry],
+    *,
+    existing_accepted_dirs: frozenset[str] = frozenset(),
+) -> ScreenResult:
+    """Deterministically screen a submission PR file set (fail-closed)."""
+    errors: list[str] = []
+    if not files:
+        return ScreenResult(ok=False, errors=["Submission PR contains no files."])
+    if len(files) > MAX_PR_FILES:
+        return ScreenResult(
+            ok=False,
+            errors=[f"Submission PR contains {len(files)} files (maximum {MAX_PR_FILES} allowed per PR)."],
+        )
+
+    submission_dirs: set[str] = set()
+    files_by_name: dict[str, PRFileEntry] = {}
+    checked_paths: list[str] = []
+    total_bytes = 0
+
+    for entry in files:
+        norm_path, syntax_err = _validate_path_syntax(entry.path)
+        if syntax_err or norm_path is None:
+            errors.append(syntax_err or f"Invalid path: {entry.path!r}")
+            continue
+        checked_paths.append(norm_path)
+
+        # Reject symlinks, submodules, and executable git modes.
+        if entry.file_type != "file":
+            errors.append(f"{norm_path}: non-regular git entry type {entry.file_type!r} rejected (no symlinks/submodules).")
+        if entry.mode in ("120000", "160000"):
+            errors.append(f"{norm_path}: forbidden git mode {entry.mode!r} (symlink/gitlink rejected).")
+        elif entry.mode == "100755":
+            errors.append(f"{norm_path}: executable bit (mode 100755) is forbidden.")
+        elif entry.mode != "100644":
+            errors.append(f"{norm_path}: unexpected git mode {entry.mode!r} (expected 100644).")
+
+        # Reject modifications/deletions/renames (strictly append-only).
+        if entry.status != "added":
+            errors.append(f"{norm_path}: file status {entry.status!r} rejected (only new 'added' submissions allowed).")
+        if entry.is_existing_accepted:
+            errors.append(f"{norm_path}: modifying an existing accepted submission is forbidden.")
+
+        # Reject repository control paths.
+        prot_err = _is_forbidden_repo_path(norm_path)
+        if prot_err:
+            errors.append(f"{norm_path}: {prot_err}")
+            continue
+
+        parts = norm_path.split("/")
+        if len(parts) != 5 or parts[0] != "submissions":
+            errors.append(
+                f"{norm_path}: must match exact path submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/<FILENAME>."
+            )
+            continue
+
+        _, race_seg, ver_seg, sub_id_seg, fname = parts
+
+        if not (ALGORITHM_RACE_RE.fullmatch(race_seg) or OPTIMISER_RACE_RE.fullmatch(race_seg)):
+            errors.append(f"{norm_path}: invalid race segment {race_seg!r}.")
+        if not VERSION_SEG_RE.fullmatch(ver_seg):
+            errors.append(f"{norm_path}: invalid version segment {ver_seg!r} (expected v<integer>).")
+        if not SUBMISSION_ID_RE.fullmatch(sub_id_seg):
+            errors.append(f"{norm_path}: invalid submission_id segment {sub_id_seg!r}.")
+
+        low_name = fname.lower()
+        if any(low_name.endswith(ext) for ext in FORBIDDEN_EXTENSIONS):
+            errors.append(f"{norm_path}: forbidden executable/source/binary/archive extension.")
+            continue
+        if fname not in ALLOWED_FILENAMES:
+            errors.append(f"{norm_path}: unapproved filename {fname!r} (allowed: {sorted(ALLOWED_FILENAMES)}).")
+            continue
+        if fname in files_by_name:
+            errors.append(f"{norm_path}: duplicate filename {fname!r} in submission PR.")
+            continue
+
+        sub_dir = "/".join(parts[:4])
+        if sub_dir in existing_accepted_dirs:
+            errors.append(f"{sub_dir}: submission directory already exists in accepted history (immutable).")
+        submission_dirs.add(sub_dir)
+        files_by_name[fname] = entry
+
+        size = entry.size_bytes if entry.size_bytes is not None else (
+            len(entry.content_bytes) if entry.content_bytes is not None else 0
+        )
+        if entry.content_bytes is not None and len(entry.content_bytes) != size:
+            errors.append(f"{norm_path}: declared size {size} does not match content length {len(entry.content_bytes)}.")
+            size = max(size, len(entry.content_bytes))
+        limit = FILE_BYTE_LIMITS[fname]
+        if size > limit:
+            errors.append(f"{norm_path}: size {size} bytes exceeds limit {limit} bytes.")
+        if size == 0 and fname != "notes.md":
+            errors.append(f"{norm_path}: empty file is not allowed.")
+        total_bytes += size
+
+    if total_bytes > MAX_TOTAL_PR_BYTES:
+        errors.append(f"Total PR payload {total_bytes} bytes exceeds limit {MAX_TOTAL_PR_BYTES} bytes.")
+
+    if len(submission_dirs) > 1:
+        errors.append(
+            f"Submission PR must touch exactly one submission directory, found: {sorted(submission_dirs)}."
+        )
+
+    if len(submission_dirs) != 1:
+        return ScreenResult(ok=False, files_checked=sorted(checked_paths), errors=errors)
+
+    sub_dir = next(iter(submission_dirs))
+    _, path_race, path_ver_seg, path_sub_id = sub_dir.split("/")
+    ver_match = VERSION_SEG_RE.fullmatch(path_ver_seg)
+    path_spec_ver = int(ver_match.group(1)) if ver_match else -1
+
+    is_optimiser_race = bool(OPTIMISER_RACE_RE.fullmatch(path_race))
+
+    if "metadata.json" not in files_by_name:
+        errors.append("Missing required metadata.json.")
+
+    present_cands = sorted(k for k in files_by_name if k in CANDIDATE_FILENAMES)
+    if len(present_cands) != 1:
+        errors.append(
+            f"Submission PR must contain exactly one candidate file (found: {present_cands})."
+        )
+
+    if "candidate.obean" in files_by_name and not is_optimiser_race:
+        errors.append("candidate.obean is forbidden outside the optimiser track (OPT-* races).")
+
+    cand_name = present_cands[0] if len(present_cands) == 1 else None
+    cand_bytes = files_by_name[cand_name].content_bytes if cand_name and files_by_name[cand_name].content_bytes is not None else None
+    cand_sha = hashlib.sha256(cand_bytes).hexdigest() if cand_bytes is not None else None
+
+    parsed_meta: dict[str, Any] | None = None
+    if "metadata.json" in files_by_name:
+        meta_entry = files_by_name["metadata.json"]
+        if meta_entry.content_bytes is None:
+            errors.append("metadata.json: content bytes unavailable for screening.")
+        elif len(meta_entry.content_bytes) <= FILE_BYTE_LIMITS["metadata.json"]:
+            _check_binary_magic(meta_entry.content_bytes, label="metadata.json", errors=errors)
+            try:
+                raw_meta = parse_strict_json(meta_entry.content_bytes, label="metadata.json")
+            except ValueError as exc:
+                errors.append(str(exc))
+                raw_meta = None
+            if raw_meta is not None:
+                parsed_meta = _validate_metadata(
+                    raw_meta,
+                    path_race=path_race,
+                    path_spec_version=path_spec_ver,
+                    path_sub_id=path_sub_id,
+                    present_candidate_files=present_cands,
+                    candidate_bytes=cand_bytes,
+                    errors=errors,
+                )
+
+    track = parsed_meta.get("track") if isinstance(parsed_meta, dict) else ("optimiser" if is_optimiser_race else "algorithm")
+
+    if cand_name is not None:
+        if cand_bytes is None:
+            errors.append(f"{cand_name}: content bytes unavailable for screening.")
+        elif len(cand_bytes) <= FILE_BYTE_LIMITS[cand_name]:
+            _validate_candidate_payload(cand_name, cand_bytes, track=track, errors=errors)
+
+    if "notes.md" in files_by_name:
+        notes_entry = files_by_name["notes.md"]
+        if notes_entry.content_bytes is None:
+            errors.append("notes.md: content bytes unavailable for screening.")
+        elif len(notes_entry.content_bytes) <= FILE_BYTE_LIMITS["notes.md"]:
+            _validate_notes(notes_entry.content_bytes, errors=errors)
+
+    return ScreenResult(
+        ok=len(errors) == 0,
+        submission_dir=sub_dir,
+        race_id=path_race,
+        spec_version=path_spec_ver if path_spec_ver > 0 else None,
+        submission_id=path_sub_id,
+        track=track if track in ("algorithm", "optimiser") else None,
+        candidate_file=cand_name,
+        candidate_sha256=cand_sha,
+        metadata=parsed_meta,
+        files_checked=sorted(checked_paths),
+        errors=errors,
+    )
+
+
+def _github_api_json(url: str, token: str, *, accept: str = "application/vnd.github+json") -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": accept,
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "race-to-zero-submission-screener",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise ValueError(f"GitHub API response exceeded 2 MiB ceiling for {url}.")
+            return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"GitHub API HTTP {exc.code} for {url}.") from exc
+
+
+def _resolve_git_entry_mode(repo: str, head_sha: str, norm_path: str, token: str) -> str | None:
+    """Walk git trees non-recursively along the path to obtain exact git file mode."""
+    parts = norm_path.split("/")
+    commit = _github_api_json(f"https://api.github.com/repos/{repo}/git/commits/{head_sha}", token)
+    tree_sha = commit.get("tree", {}).get("sha")
+    if not isinstance(tree_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", tree_sha):
+        return None
+    for idx, part in enumerate(parts):
+        tree = _github_api_json(f"https://api.github.com/repos/{repo}/git/trees/{tree_sha}", token)
+        entries = tree.get("tree")
+        if not isinstance(entries, list):
+            return None
+        match = next((e for e in entries if isinstance(e, dict) and e.get("path") == part), None)
+        if match is None:
+            return None
+        if idx == len(parts) - 1:
+            mode = match.get("mode")
+            return str(mode) if mode is not None else None
+        if match.get("type") != "tree":
+            return str(match.get("mode") or "")
+        tree_sha = str(match.get("sha") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", tree_sha):
+            return None
+    return None
+
+
+def fetch_and_screen_pr_api(
+    repo: str,
+    pr_number: int,
+    token: str,
+    *,
+    expected_head_sha: str | None = None,
+) -> tuple[ScreenResult, dict[str, Any]]:
+    """Fetch PR files & bounded raw bytes via GitHub REST API without checking out PR code."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError(f"Invalid repository slug: {repo!r}.")
+    if pr_number < 1:
+        raise ValueError("pr_number must be positive.")
+
+    pr = _github_api_json(f"https://api.github.com/repos/{repo}/pulls/{pr_number}", token)
+    head_sha = str(pr.get("head", {}).get("sha") or "")
+    base_sha = str(pr.get("base", {}).get("sha") or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", head_sha):
+        raise ValueError(f"Invalid PR head SHA: {head_sha!r}.")
+    if expected_head_sha is not None and head_sha != expected_head_sha:
+        return (
+            ScreenResult(
+                ok=False,
+                errors=[f"PR head SHA mismatch: expected {expected_head_sha}, got {head_sha}."],
+            ),
+            {"pr_number": pr_number, "head_sha": head_sha, "base_sha": base_sha},
+        )
+
+    changed_files_total = int(pr.get("changed_files") or 0)
+    if changed_files_total > MAX_PR_FILES:
+        return (
+            ScreenResult(
+                ok=False,
+                errors=[f"PR touches {changed_files_total} files (maximum {MAX_PR_FILES} allowed per PR)."],
+            ),
+            {"pr_number": pr_number, "head_sha": head_sha, "base_sha": base_sha},
+        )
+
+    api_files = _github_api_json(
+        f"https://api.github.com/repos/{repo}/pulls/{pr_number}/files?per_page=100",
+        token,
+    )
+    if not isinstance(api_files, list):
+        raise ValueError("Unexpected PR files API response.")
+
+    entries: list[PRFileEntry] = []
+    for item in api_files:
+        raw_path = str(item.get("filename") or "")
+        status = str(item.get("status") or "modified")
+        encoded = "/".join(urllib.parse.quote(p, safe="") for p in raw_path.split("/"))
+        file_type = "file"
+        mode = "100644"
+        content_bytes: bytes | None = None
+        size_bytes: int | None = None
+        is_existing_accepted = False
+
+        norm_path, syntax_err = _validate_path_syntax(raw_path)
+        if syntax_err is None and norm_path is not None and status == "added":
+            resolved_mode = _resolve_git_entry_mode(repo, head_sha, norm_path, token)
+            if resolved_mode is not None:
+                mode = resolved_mode
+                if mode == "120000":
+                    file_type = "symlink"
+                elif mode == "160000":
+                    file_type = "submodule"
+
+            # Verify path does not already exist at base_sha.
+            if re.fullmatch(r"[0-9a-f]{40}", base_sha):
+                try:
+                    _github_api_json(
+                        f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={base_sha}",
+                        token,
+                    )
+                    is_existing_accepted = True
+                except ValueError as exc:
+                    if "HTTP 404" not in str(exc):
+                        raise
+
+            fname = norm_path.rsplit("/", 1)[-1]
+            if (
+                file_type == "file"
+                and mode == "100644"
+                and fname in ALLOWED_FILENAMES
+                and len(norm_path.split("/")) == 5
+                and norm_path.startswith("submissions/")
+            ):
+                meta = _github_api_json(
+                    f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={head_sha}",
+                    token,
+                )
+                if not isinstance(meta, dict):
+                    file_type = "dir"
+                else:
+                    file_type = str(meta.get("type") or "unknown")
+                    size_bytes = int(meta.get("size") or 0)
+                    limit = FILE_BYTE_LIMITS[fname]
+                    if file_type == "file" and size_bytes <= limit and meta.get("encoding") == "base64":
+                        raw_b64 = str(meta.get("content") or "")
+                        content_bytes = base64.b64decode(raw_b64, validate=False)
+
+        entries.append(
+            PRFileEntry(
+                path=raw_path,
+                status=status,
+                mode=mode,
+                file_type=file_type,
+                size_bytes=size_bytes,
+                content_bytes=content_bytes,
+                is_existing_accepted=is_existing_accepted,
+            )
+        )
+
+    result = screen_pr_files(entries)
+    author_obj = pr.get("user") or {}
+    context = {
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "base_sha": base_sha,
+        "author_id": author_obj.get("id"),
+        "author_login": author_obj.get("login"),
+    }
+    return result, context
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Screen Race to Zero submission PRs (stdlib-only, fail-closed).")
+    parser.add_argument("--mode", choices=("pr-api",), required=True)
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    parser.add_argument("--pr-number", type=int, default=int(os.environ.get("PR_NUMBER", "0") or 0))
+    parser.add_argument("--expected-head-sha", default=os.environ.get("EXPECTED_HEAD_SHA") or None)
+    args = parser.parse_args(argv)
+
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        print(json.dumps({"ok": False, "errors": ["GITHUB_TOKEN environment variable is required."]}, indent=2))
+        return 1
+
+    try:
+        result, ctx = fetch_and_screen_pr_api(
+            args.repo,
+            args.pr_number,
+            token,
+            expected_head_sha=args.expected_head_sha,
+        )
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "errors": [str(exc)]}, indent=2))
+        return 1
+
+    payload = {**result.to_dict(), "pr": ctx}
+    print(json.dumps(payload, indent=2))
+    return 0 if result.ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

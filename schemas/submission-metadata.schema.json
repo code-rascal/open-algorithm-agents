@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/race-to-zero/submissions/schemas/submission-metadata.schema.json",
+  "title": "Race to Zero PR Submission Metadata",
+  "description": "Strict metadata schema for discovery submissions under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/metadata.json. Attribution is anchored strictly to the authenticated numeric GitHub owner ID, never to fields inside this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "race_id",
+    "spec_version",
+    "submission_id",
+    "track",
+    "candidate_file",
+    "candidate_sha256",
+    "parent_id",
+    "contract_sha256",
+    "authorship_mode",
+    "unpaid_ack",
+    "contribution_consent"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "rtz-submission-metadata-v1"
+    },
+    "race_id": {
+      "type": "string",
+      "pattern": "^([A-Z][0-9]{2}|OPT-[A-Z0-9][A-Z0-9-]{0,15})$"
+    },
+    "spec_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999
+    },
+    "submission_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$"
+    },
+    "track": {
+      "type": "string",
+      "enum": ["algorithm", "optimiser"]
+    },
+    "candidate_file": {
+      "type": "string",
+      "enum": ["candidate.sbean", "plan.json", "candidate.obean"]
+    },
+    "candidate_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "parent_id": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" }
+      ]
+    },
+    "contract_sha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "authorship_mode": {
+      "type": "string",
+      "enum": ["human", "ai_assisted", "agent"]
+    },
+    "search_batch_id": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }
+      ]
+    },
+    "requested_slot": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "integer", "minimum": 1, "maximum": 1000 }
+      ]
+    },
+    "request_new_slot": {
+      "type": "boolean"
+    },
+    "claimed_cost": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "integer", "minimum": 0, "maximum": 1000000000000000000 }
+      ]
+    },
+    "notes_summary": {
+      "type": "string",
+      "maxLength": 280
+    },
+    "client_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "os": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "unpaid_ack": {
+      "const": true
+    },
+    "contribution_consent": {
+      "const": true
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "track": { "const": "algorithm" } }
+      },
+      "then": {
+        "properties": {
+          "race_id": { "pattern": "^[A-Z][0-9]{2}$" },
+          "candidate_file": { "enum": ["candidate.sbean", "plan.json"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "track": { "const": "optimiser" } }
+      },
+      "then": {
+        "properties": {
+          "race_id": { "pattern": "^OPT-[A-Z0-9][A-Z0-9-]{0,15}$" },
+          "candidate_file": { "const": "candidate.obean" }
+        }
+      }
+    }
+  ]
+}

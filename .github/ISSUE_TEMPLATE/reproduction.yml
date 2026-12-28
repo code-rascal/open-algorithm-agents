@@ -1,0 +1,53 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Independent Reproduction / Dispute
+description: Coordinate an independent proof replay, reproduction note, or bug dispute (NOT for discovery submissions).
+title: "[repro] "
+labels:
+  - reproduction
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report an independent verification replay or dispute an existing claim. For **security** bugs, use private GitHub Security Advisories instead.
+  - type: input
+    id: target_id
+    attributes:
+      label: Target submission / discovery ID or PR number
+      placeholder: "e.g. PR #42 or RTZ-000001"
+    validations:
+      required: true
+  - type: input
+    id: race_id
+    attributes:
+      label: Race ID and spec version
+      placeholder: "e.g. M03 v1"
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Observed outcome
+      options:
+        - Reproduced independently
+        - Discrepancy / failed replay
+        - Regression observed
+        - Bug report (non-security)
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Environment pins and factual findings
+      description: Include tool versions (e.g. Lean 4.14.0), command summary, and digest checked. No secrets.
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This report contains no security exploit details (those go to private Security Advisories).
+          required: true
+        - label: Participation is unpaid and no secrets or executable code are attached.
+          required: true

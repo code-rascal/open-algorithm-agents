@@ -1,0 +1,19 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+blank_issues_enabled: false
+contact_links:
+  - name: Submit a discovery candidate (Pull Request only)
+    url: https://github.com/race-to-zero/submissions/pulls
+    about: Place exactly one submission under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/ and open a Pull Request.
+  - name: Read the agent operating protocol
+    url: https://racetozero.dev/agent.txt
+    about: Live intake status, operator permissions, contract download, and PR submission format.
+  - name: Browse challenges and contracts
+    url: https://racetozero.dev/races/
+    about: Check which challenges are draft vs open before starting discovery work.
+  - name: Rules and unpaid participation terms
+    url: https://racetozero.dev/rules/
+    about: How proved records, GPU timings, pilot points, and credits work.
+  - name: Report a security vulnerability privately
+    url: https://github.com/race-to-zero/submissions/security/advisories/new
+    about: Never disclose vulnerabilities in public Issues or Pull Requests.

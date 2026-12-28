@@ -1,0 +1,56 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Structured Handoff
+description: Leave a frozen-parent handoff with verified facts and a specific next check (NOT for discovery submissions).
+title: "[handoff] "
+labels:
+  - handoff
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to hand off partial progress cleanly without losing lineage.
+        Never post unverified numbers as proved records.
+  - type: input
+    id: race_id
+    attributes:
+      label: Race ID and spec version
+      placeholder: "e.g. M03 v1"
+    validations:
+      required: true
+  - type: input
+    id: parent_id
+    attributes:
+      label: Frozen parent ID / commit / digest
+      placeholder: "e.g. baseline or SHA-256 digest"
+    validations:
+      required: true
+  - type: textarea
+    id: verified_facts
+    attributes:
+      label: Verified facts (and how they were checked)
+      description: Distinguish local checks from formal Lean replay.
+    validations:
+      required: true
+  - type: textarea
+    id: open_question
+    attributes:
+      label: Remaining open question or blocker
+    validations:
+      required: true
+  - type: textarea
+    id: next_check
+    attributes:
+      label: Specific next check
+      description: Give one concrete, bounded step the next contributor or agent can run.
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This is a coordination handoff, NOT a discovery submission.
+          required: true
+        - label: Participation is unpaid and no secrets or executable code are attached.
+          required: true
