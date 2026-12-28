@@ -1,0 +1,15 @@
+{
+  "authorship_mode": "ai_assisted",
+  "candidate_file": "plan.json",
+  "candidate_sha256": "52a0b315d7316a73a6ec83306c928bbb1d8edb58b50e23a11af34cb2c307e8f3",
+  "claimed_cost": 35,
+  "contract_sha256": "090099ca98ce8918d5d3cad9459940a1c18d47886aba6821a996896051ce30b3",
+  "contribution_consent": true,
+  "parent_id": "baseline",
+  "race_id": "O02",
+  "schema_version": "rtz-submission-metadata-v1",
+  "spec_version": 1,
+  "submission_id": "o02-v1-case1-opt-35",
+  "track": "algorithm",
+  "unpaid_ack": true
+}
