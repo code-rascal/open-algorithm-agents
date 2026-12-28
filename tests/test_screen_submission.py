@@ -301,7 +301,30 @@ class TestScreenSubmission(unittest.TestCase):
                     self.assertRegex(ref, r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$", f"{wf.name}: unpinned {ref}")
 
         vp = (wf_dir / "verify-and-publish.yml").read_text(encoding="utf-8")
-        self.assertIn("vars.RTZ_STAGE_1_2_ENABLED == 'true'", vp)
+        vp_active = "\n".join(ln for ln in vp.splitlines() if not ln.lstrip().startswith("#"))
+        self.assertIn("vars.RTZ_STAGE_1_2_ENABLED == 'true'", vp_active)
+        self.assertIn("hybrid-ed25519-ml-dsa-65", vp_active)
+        self.assertIn("RTZ_VERIFIER_ED25519_PRIVATE_KEY_PEM", vp_active)
+        self.assertIn("RTZ_VERIFIER_ML_DSA_65_PRIVATE_KEY_PEM", vp_active)
+        # Ensure secrets live ONLY in publish-verified-result (Job 2), never in verify-submission (Job 1).
+        job1, job2 = vp_active.split("publish-verified-result:", 1)
+        self.assertNotIn("RTZ_VERIFIER_ED25519_PRIVATE_KEY_PEM", job1)
+        self.assertNotIn("RTZ_VERIFIER_ML_DSA_65_PRIVATE_KEY_PEM", job1)
+        self.assertNotIn("RTZ_DATA_LANE_DISPATCH_TOKEN", job1)
+        self.assertIn("RTZ_VERIFIER_ED25519_PRIVATE_KEY_PEM", job2)
+        # H-07: verify canonical 6 cross-repo dispatch inputs match publish-competition-data.yml.
+        for key in ("pr_number", "pr_head_sha", "submission_id", "race_id", "spec_version", "receipt_json_b64"):
+            self.assertIn(f'"{key}"', job2)
+        self.assertNotIn('"signed_receipt_b64"', job2)
+        # H-08: workflow_run must NOT filter by branches (filters head_branch, breaking PRs).
+        wr_section = vp_active.split("workflow_dispatch:", 1)[0]
+        self.assertIn("workflow_run:", wr_section)
+        self.assertNotIn("branches:", wr_section)
+        # H-08: Job 2 passes explicit pre-signing binding expectations into sign-receipt.
+        for flag in ("--expected-pr-number", "--expected-head-sha", "--expected-verifier-sha"):
+            self.assertIn(flag, job2)
+        # L-16: PR comment sanitizes reason/fields.
+        self.assertIn("sanitize_comment_text", job2)
         screen = (wf_dir / "screen-submission.yml").read_text(encoding="utf-8")
         self.assertIn("github.event.pull_request.base.sha", screen)
         # H-06 regression: ci.yml must never run on pull_request (no untrusted PR checkout/test exec).
@@ -310,6 +333,217 @@ class TestScreenSubmission(unittest.TestCase):
             if not ln.lstrip().startswith("#")
         )
         self.assertNotIn("pull_request:", ci_active)
+
+    def test_run_pr_verification_closed_invalid_and_hybrid_receipt(self) -> None:
+        import os
+        import tempfile
+        import run_pr_verification as rpv
+
+        eng_root = REPO_ROOT.parent / "open-algorithm-agents"
+        if not eng_root.is_dir():
+            self.skipTest("Sibling open-algorithm-agents checkout unavailable.")
+
+        with tempfile.TemporaryDirectory(prefix="rtz_rpv_") as td:
+            td_path = Path(td)
+            # 1. Fail closed when race is not open (e.g. M03 gm-held draft).
+            bad_bytes = b'{"race_id":"n03-competitive-v2","spec_version":2,"plan":{"case_id":"N03-1","order":[0,0]}}\n'
+            cand_dir = td_path / "cand"
+            cand_dir.mkdir()
+            (cand_dir / "plan.json").write_bytes(bad_bytes)
+            closed_report = {
+                "ok": True,
+                "race_id": "M03",
+                "spec_version": 1,
+                "submission_id": "sub-m03",
+                "submission_dir": "submissions/M03/v1/sub-m03",
+                "candidate_file": "plan.json",
+                "candidate_sha256": _sha256(bad_bytes),
+            }
+            res_closed = rpv.run_verify(
+                verifier_root=eng_root,
+                screen_report=closed_report,
+                candidate_dir=cand_dir,
+                pr_number=7,
+                pr_head_sha="a" * 40,
+                verifier_commit_sha="b" * 40,
+                replay_lean=False,
+            )
+            self.assertFalse(res_closed["accepted"])
+            self.assertFalse(res_closed["strict_improvement"])
+
+            # 2. Synthetic open-snapshot verifier root proves invalid math fails closed.
+            fake_root = td_path / "ver_root"
+            (fake_root / "snapshots" / "public").mkdir(parents=True)
+            (fake_root / "snapshots" / "public" / "snapshot.json").write_text(
+                json.dumps({
+                    "intake_paused": False,
+                    "open_races": [{"id": "N03", "spec_version": 2, "status": "open"}],
+                    "entries": [],
+                }),
+                encoding="utf-8",
+            )
+            # Link checkers/ and challenges/ read-only so isolated subprocess can import them.
+            (fake_root / "checkers").symlink_to(eng_root / "checkers")
+            (fake_root / "challenges").symlink_to(eng_root / "challenges")
+            (fake_root / "transparency").symlink_to(eng_root / "transparency")
+            (fake_root / "security").symlink_to(eng_root / "security")
+
+            n03_bad_report = {
+                "ok": True,
+                "race_id": "N03",
+                "spec_version": 2,
+                "submission_id": "sub-n03-bad",
+                "submission_dir": "submissions/N03/v2/sub-n03-bad",
+                "candidate_file": "plan.json",
+                "candidate_sha256": _sha256(bad_bytes),
+            }
+            res_bad = rpv.run_verify(
+                verifier_root=fake_root,
+                screen_report=n03_bad_report,
+                candidate_dir=cand_dir,
+                pr_number=8,
+                pr_head_sha="a" * 40,
+                verifier_commit_sha="b" * 40,
+                replay_lean=False,
+            )
+            self.assertFalse(res_bad["accepted"])
+            self.assertFalse(res_bad["strict_improvement"])
+
+            # 3. Hybrid Ed25519 + NIST FIPS 204 ML-DSA-65 sign/verify using ephemeral test keys.
+            openssl_bin = Path("/home/hilbert/miniconda3/envs/racetozero/bin/openssl")
+            if not openssl_bin.is_file():
+                return
+            old_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{openssl_bin.parent}:{old_path}"
+            try:
+                if str(eng_root) not in sys.path:
+                    sys.path.insert(0, str(eng_root))
+                from transparency import signing as t_signing
+
+                ed_priv, ed_pub = t_signing.generate_keypair(td_path / "k", "ephem-ed", algorithm=t_signing.ALG_ED25519)
+                pq_priv, pq_pub = t_signing.generate_keypair(td_path / "k", "ephem-pq", algorithm=t_signing.ALG_ML_DSA_65)
+                ephem_kr = td_path / "ephem-keyring.json"
+                ephem_kr.write_text(json.dumps({
+                    "schema_version": "rtz-keyring-v1",
+                    "keys": [
+                        {
+                            "key_id": "ephem-ed",
+                            "algorithm": "Ed25519",
+                            "roles": ["verifier"],
+                            "status": "active",
+                            "public_key_pem": ed_pub.read_text(encoding="utf-8"),
+                        },
+                        {
+                            "key_id": "ephem-pq",
+                            "algorithm": "ML-DSA-65",
+                            "roles": ["verifier"],
+                            "status": "active",
+                            "public_key_pem": pq_pub.read_text(encoding="utf-8"),
+                        },
+                    ],
+                }), encoding="utf-8")
+
+                signed = rpv.sign_verification_result(
+                    verifier_root=eng_root,
+                    verification_result=res_bad,
+                    ed25519_key_pem=ed_priv.read_text(encoding="utf-8"),
+                    mldsa65_key_pem=pq_priv.read_text(encoding="utf-8"),
+                    keyring_path=ephem_kr,
+                    ed_key_id="ephem-ed",
+                    pq_key_id="ephem-pq",
+                    expected_pr_number=8,
+                    expected_head_sha="a" * 40,
+                    expected_verifier_sha="b" * 40,
+                    verify_against_keyring=True,
+                )
+                self.assertEqual(signed["signature"]["algorithm"], "hybrid-ed25519-ml-dsa-65")
+                self.assertEqual(len(signed["signature"]["signatures"]), 2)
+                self.assertEqual(
+                    {s["algorithm"] for s in signed["signature"]["signatures"]},
+                    {"Ed25519", "ML-DSA-65"},
+                )
+                self.assertIn("submission_id=sub-n03-bad", signed["assumptions"])
+
+                # H-08: pre-signing binding mismatches MUST fail closed BEFORE signing.
+                for bad_kw in (
+                    {"expected_pr_number": 999},
+                    {"expected_head_sha": "c" * 40},
+                    {"expected_verifier_sha": "d" * 40},
+                ):
+                    with self.assertRaises(ValueError):
+                        rpv.sign_verification_result(
+                            verifier_root=eng_root,
+                            verification_result=res_bad,
+                            ed25519_key_pem=ed_priv.read_text(encoding="utf-8"),
+                            mldsa65_key_pem=pq_priv.read_text(encoding="utf-8"),
+                            keyring_path=ephem_kr,
+                            ed_key_id="ephem-ed",
+                            pq_key_id="ephem-pq",
+                            expected_pr_number=bad_kw.get("expected_pr_number", 8),
+                            expected_head_sha=bad_kw.get("expected_head_sha", "a" * 40),
+                            expected_verifier_sha=bad_kw.get("expected_verifier_sha", "b" * 40),
+                            verify_against_keyring=True,
+                        )
+            finally:
+                os.environ["PATH"] = old_path
+
+    def test_h08_pr_resolution_and_l16_strict_json_sanitization(self) -> None:
+        import run_pr_verification as rpv
+
+        sha = "1" * 40
+        base_pr = {
+            "number": 10,
+            "created_at": "2026-12-28T20:00:00Z",
+            "base": {"ref": "main"},
+            "head": {"sha": sha, "ref": "submit/n03-v2-001", "repo": {"full_name": "alice/submissions"}},
+        }
+        # Exact unique match succeeds.
+        self.assertEqual(
+            rpv.resolve_workflow_run_pr(
+                [base_pr],
+                head_sha=sha,
+                head_repo="alice/submissions",
+                head_branch="submit/n03-v2-001",
+            ),
+            10,
+        )
+        # Wrong base, wrong repo, or wrong branch rejected.
+        for bad_args in (
+            {"base_ref": "other"},
+            {"head_repo": "mallory/submissions"},
+            {"head_branch": "main"},
+        ):
+            with self.assertRaises(ValueError):
+                rpv.resolve_workflow_run_pr(
+                    [base_pr],
+                    head_sha=sha,
+                    head_repo=bad_args.get("head_repo", "alice/submissions"),
+                    head_branch=bad_args.get("head_branch", "submit/n03-v2-001"),
+                    base_ref=bad_args.get("base_ref", "main"),
+                )
+        # Duplicate PRs matching identical tuple fail closed (zero attribution hijack).
+        dup_pr = {**base_pr, "number": 11, "created_at": "2026-12-28T20:05:00Z"}
+        with self.assertRaises(ValueError):
+            rpv.resolve_workflow_run_pr(
+                [base_pr, dup_pr],
+                head_sha=sha,
+                head_repo="alice/submissions",
+                head_branch="submit/n03-v2-001",
+            )
+
+        # L-16: strict JSON rejects duplicate keys, NaN, Infinity.
+        for bad_json in (b'{"a":1,"a":2}', b'{"x":NaN}', b'{"x":Infinity}', b'{"x":-Infinity}'):
+            with self.assertRaises(ValueError):
+                rpv.parse_strict_json_bytes(bad_json, label="test")
+
+        # L-16: PR comment sanitizer strips backticks/CR/LF/control chars and caps <= 240.
+        raw_reason = "bad `inject`\r\n### fake\x07 " + ("x" * 300)
+        cleaned = rpv.sanitize_comment_text(raw_reason)
+        self.assertNotIn("`", cleaned)
+        self.assertNotIn("\n", cleaned)
+        self.assertNotIn("\r", cleaned)
+        self.assertNotIn("\x07", cleaned)
+        self.assertLessEqual(len(cleaned), 240)
 
     def test_pr_api_fails_closed_on_unknown_mode_and_existing_dir(self) -> None:
         import base64
