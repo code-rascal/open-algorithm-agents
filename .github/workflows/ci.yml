@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Read-only, secret-free CI verification for race-to-zero/submissions.
+# Security model: NEVER triggered by `pull_request` (prevents untrusted PR
+# test/script execution). Untrusted PRs are screened exclusively by
+# `.github/workflows/screen-submission.yml` (base-SHA checkout + REST API).
 
 name: CI
 
 on:
   push:
-    branches:
-      - main
-  pull_request:
     branches:
       - main
   workflow_dispatch:

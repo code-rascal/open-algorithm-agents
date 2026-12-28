@@ -888,12 +888,14 @@ def fetch_and_screen_pr_api(
         raise ValueError("Unexpected PR files API response.")
 
     entries: list[PRFileEntry] = []
+    existing_accepted_dirs: set[str] = set()
+    checked_base_dirs: set[str] = set()
     for item in api_files:
         raw_path = str(item.get("filename") or "")
         status = str(item.get("status") or "modified")
         encoded = "/".join(urllib.parse.quote(p, safe="") for p in raw_path.split("/"))
         file_type = "file"
-        mode = "100644"
+        mode = "unknown"
         content_bytes: bytes | None = None
         size_bytes: int | None = None
         is_existing_accepted = False
@@ -908,7 +910,7 @@ def fetch_and_screen_pr_api(
                 elif mode == "160000":
                     file_type = "submodule"
 
-            # Verify path does not already exist at base_sha.
+            # Verify neither the file nor its submission directory already exists at base_sha.
             if re.fullmatch(r"[0-9a-f]{40}", base_sha):
                 try:
                     _github_api_json(
@@ -919,6 +921,22 @@ def fetch_and_screen_pr_api(
                 except ValueError as exc:
                     if "HTTP 404" not in str(exc):
                         raise
+
+                parts = norm_path.split("/")
+                if len(parts) == 5 and parts[0] == "submissions":
+                    sub_dir = "/".join(parts[:4])
+                    if sub_dir not in checked_base_dirs:
+                        checked_base_dirs.add(sub_dir)
+                        encoded_dir = "/".join(urllib.parse.quote(p, safe="") for p in parts[:4])
+                        try:
+                            _github_api_json(
+                                f"https://api.github.com/repos/{repo}/contents/{encoded_dir}?ref={base_sha}",
+                                token,
+                            )
+                            existing_accepted_dirs.add(sub_dir)
+                        except ValueError as exc:
+                            if "HTTP 404" not in str(exc):
+                                raise
 
             fname = norm_path.rsplit("/", 1)[-1]
             if (
@@ -954,7 +972,7 @@ def fetch_and_screen_pr_api(
             )
         )
 
-    result = screen_pr_files(entries)
+    result = screen_pr_files(entries, existing_accepted_dirs=frozenset(existing_accepted_dirs))
     author_obj = pr.get("user") or {}
     context = {
         "pr_number": pr_number,

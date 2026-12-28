@@ -304,6 +304,79 @@ class TestScreenSubmission(unittest.TestCase):
         self.assertIn("vars.RTZ_STAGE_1_2_ENABLED == 'true'", vp)
         screen = (wf_dir / "screen-submission.yml").read_text(encoding="utf-8")
         self.assertIn("github.event.pull_request.base.sha", screen)
+        # H-06 regression: ci.yml must never run on pull_request (no untrusted PR checkout/test exec).
+        ci_active = "\n".join(
+            ln for ln in (wf_dir / "ci.yml").read_text(encoding="utf-8").splitlines()
+            if not ln.lstrip().startswith("#")
+        )
+        self.assertNotIn("pull_request:", ci_active)
+
+    def test_pr_api_fails_closed_on_unknown_mode_and_existing_dir(self) -> None:
+        import base64
+        from unittest import mock
+
+        head_sha = "a" * 40
+        base_sha = "b" * 40
+        meta_bytes = _json_bytes(_make_metadata(candidate_bytes=self.sbean_bytes))
+        files_map = {
+            "submissions/M03/v1/sub-test-001/candidate.sbean": self.sbean_bytes,
+            "submissions/M03/v1/sub-test-001/metadata.json": meta_bytes,
+        }
+
+        def _fake_api(base_dir_exists: bool):
+            def _handler(url: str, _token: str, **_kw):
+                if url.endswith("/pulls/1"):
+                    return {
+                        "head": {"sha": head_sha},
+                        "base": {"sha": base_sha},
+                        "changed_files": 2,
+                        "user": {"id": 123, "login": "alice"},
+                    }
+                if "/pulls/1/files" in url:
+                    return [
+                        {"filename": p, "status": "added"} for p in files_map
+                    ]
+                if f"ref={base_sha}" in url:
+                    if base_dir_exists and "submissions/M03/v1/sub-test-001?" in url:
+                        return [{"name": "notes.md", "type": "file"}]
+                    raise ValueError("GitHub API HTTP 404 for " + url)
+                if f"ref={head_sha}" in url:
+                    for p, raw in files_map.items():
+                        if p in url:
+                            return {
+                                "type": "file",
+                                "size": len(raw),
+                                "encoding": "base64",
+                                "content": base64.b64encode(raw).decode("ascii"),
+                            }
+                raise AssertionError(f"Unexpected URL: {url}")
+            return _handler
+
+        # (a) _resolve_git_entry_mode returning None MUST fail closed (M-09).
+        with (
+            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
+            mock.patch.object(screener, "_resolve_git_entry_mode", return_value=None),
+        ):
+            res_unknown, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+        self.assertFalse(res_unknown.ok)
+        self.assertTrue(any("unknown" in e.lower() for e in res_unknown.errors), res_unknown.errors)
+
+        # (b) Adding files into an already-accepted submission dir at base_sha MUST fail closed (M-09).
+        with (
+            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=True)),
+            mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
+        ):
+            res_dir, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+        self.assertFalse(res_dir.ok)
+        self.assertTrue(any("already exists" in e.lower() for e in res_dir.errors), res_dir.errors)
+
+        # (c) Positive control: valid mode 100644 and non-existent base dir passes.
+        with (
+            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
+            mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
+        ):
+            res_ok, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+        self.assertTrue(res_ok.ok, res_ok.errors)
 
 
 if __name__ == "__main__":
