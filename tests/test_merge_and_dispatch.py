@@ -572,7 +572,7 @@ class TestMergeAndDispatchGate(unittest.TestCase):
                         body = _pr_payload()
                         body["mergeable_state"] = "unknown"
                         return 200, body
-                    if merge_calls >= 2:
+                    if merge_calls >= 3:
                         return 200, _pr_payload(state="closed", merged=True, merge_sha=MERGE_SHA)
                     body = _pr_payload()
                     body["mergeable_state"] = "clean"
@@ -598,6 +598,10 @@ class TestMergeAndDispatchGate(unittest.TestCase):
                         raise subprocess.CalledProcessError(
                             1, args, output="", stderr="HTTP 405: Base branch was modified. Review and try the merge again."
                         )
+                    if merge_calls == 2:
+                        raise subprocess.CalledProcessError(
+                            1, args, output="", stderr="Pull request is not mergeable"
+                        )
                 return subprocess.CompletedProcess(args, 0, "", "")
 
             rc, outcome = gate.run_publish_gate(
@@ -618,8 +622,8 @@ class TestMergeAndDispatchGate(unittest.TestCase):
             )
             self.assertEqual(rc, 0, outcome)
             self.assertEqual(approve_calls, 1)
-            self.assertEqual(merge_calls, 2)
-            self.assertEqual(sleeps, [1.0, 2.0])
+            self.assertEqual(merge_calls, 3)
+            self.assertEqual(sleeps, [1.0, 2.0, 3.0])
             self.assertTrue(outcome["dispatched"])
 
 

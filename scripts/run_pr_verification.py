@@ -1087,6 +1087,10 @@ def run_verify(
     proof_strategy = replay_out.get("proof_strategy")
     parser_mode = replay_out.get("parser_mode")
     rej_cat = replay_out.get("rejection_category")
+    detail_text = str(replay_out.get("detail") or "")
+    detail_low = detail_text.lower()
+    if any(m in detail_low for m in ("std::bad_alloc", "exit 134", "exit 137", "timed out")):
+        rej_cat = "resource_limit"
 
     if replay_out.get("stage_ok") is not True:
         return _build_result_payload(

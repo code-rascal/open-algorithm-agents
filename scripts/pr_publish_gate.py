@@ -625,6 +625,9 @@ def _is_transient_merge_error(exc: subprocess.CalledProcessError) -> bool:
         "base branch was modified",
         "merge conflict",
         "not mergeable",
+        "pull request is not mergeable",
+        "still computing",
+        "could not be merged",
         "try again",
         "http 405",
         "http 409",
@@ -651,7 +654,7 @@ def run_publish_gate(
     run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     check_live_incumbent: bool = True,
     sleep_fn: Callable[[float], None] = time.sleep,
-    retry_delays: Sequence[float] = (3.0, 6.0, 10.0),
+    retry_delays: Sequence[float] = (4.0, 8.0, 12.0, 16.0, 20.0, 25.0),
 ) -> tuple[int, dict[str, Any]]:
     """Execute full fail-closed gate: verify receipt+live state -> App approve & merge -> post updates -> dispatch."""
     expected_head_low = expected_head.strip().lower()
