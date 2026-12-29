@@ -28,6 +28,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      checks: read
+      actions: read
+      pull-requests: read
+      issues: read
     steps:
       - name: Assert immutable flagship repository ID (1515721584)
         env:
@@ -72,13 +76,11 @@ jobs:
           owner: race-to-zero
           repositories: open-algorithm-agents
           permission-actions: write
-          permission-pull-requests: read
-          permission-issues: read
-          permission-checks: read
 
       - name: Sweep stalled submission PRs and dispatch verify-and-publish.yml
         env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail

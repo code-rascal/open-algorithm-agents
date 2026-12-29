@@ -40,8 +40,10 @@ def _check(conclusion: str = "success", status: str = "completed") -> dict:
 class TestSweepOpenPRs(unittest.TestCase):
     def test_dispatches_stalled_submission_pr_only(self) -> None:
         dispatches: list[dict] = []
+        seen_tokens: list[tuple[str, str]] = []
 
-        def fake_http(method: str, url: str, _token: str, payload=None):
+        def fake_http(method: str, url: str, used_token: str, payload=None):
+            seen_tokens.append((method, used_token))
             if method == "GET" and "/pulls?state=open" in url:
                 return 200, [
                     _pr(116, SHA_A),
@@ -75,11 +77,21 @@ class TestSweepOpenPRs(unittest.TestCase):
                 return 204, None
             raise AssertionError(f"Unexpected HTTP {method} {url}")
 
-        res = sweep.sweep_open_prs(token="tok-secret", http_fn=fake_http)
+        res = sweep.sweep_open_prs(
+            token="read-tok-secret",
+            dispatch_token="dispatch-tok-secret",
+            http_fn=fake_http,
+        )
         self.assertEqual(res["dispatched"], [116])
         self.assertEqual(
             dispatches,
             [{"ref": "main", "inputs": {"pr_number": "116", "expected_head_sha": SHA_A}}],
+        )
+        self.assertTrue(all(tok == "read-tok-secret" for m, tok in seen_tokens if m == "GET"))
+        self.assertEqual([tok for m, tok in seen_tokens if m == "POST"], ["dispatch-tok-secret"])
+        self.assertEqual(
+            sweep._redact("boom read-tok-secret and dispatch-tok-secret", ("read-tok-secret", "dispatch-tok-secret")),
+            "boom [REDACTED] and [REDACTED]",
         )
         reasons = {d["pr_number"]: d.get("reason") for d in res["decisions"]}
         self.assertEqual(reasons[200], "draft")

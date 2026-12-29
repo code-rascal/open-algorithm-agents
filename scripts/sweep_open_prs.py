@@ -161,6 +161,7 @@ def sweep_open_prs(
     *,
     repo: str = DEFAULT_REPO,
     token: str,
+    dispatch_token: str | None = None,
     dry_run: bool = False,
     max_dispatches: int = 10,
     max_retries: int = 3,
@@ -276,7 +277,7 @@ def sweep_open_prs(
         status, _ = http_fn(
             "POST",
             f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/dispatches",
-            token,
+            dispatch_token or token,
             payload={
                 "ref": "main",
                 "inputs": {
@@ -312,17 +313,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     token = os.environ.get("GH_TOKEN", "").strip()
     if not token:
         raise SystemExit("ERROR: GH_TOKEN is required.")
+    dispatch_token = os.environ.get("GH_DISPATCH_TOKEN", "").strip() or token
 
     try:
         summary = sweep_open_prs(
             repo=args.repo,
             token=token,
+            dispatch_token=dispatch_token,
             dry_run=args.dry_run,
             max_dispatches=args.max_dispatches,
             max_retries=args.max_retries,
         )
     except Exception as exc:
-        print(json.dumps({"ok": False, "error": _redact(str(exc), (token,))}, indent=2, sort_keys=True))
+        print(json.dumps({"ok": False, "error": _redact(str(exc), (token, dispatch_token))}, indent=2, sort_keys=True))
         return 1
 
     print(json.dumps({"ok": True, **summary}, indent=2, sort_keys=True))
