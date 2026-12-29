@@ -451,30 +451,66 @@ def _load_case_incumbent_context(
     NEVER falls back to an aggregate multi-case baseline (e.g. 663) when `case_id` is set.
     """
     base_path = verifier_root / baseline_rel
-    if not base_path.is_file():
-        raise ValueError(f"Frozen baseline file missing: {baseline_rel}")
-    base_doc = parse_strict_json_bytes(base_path.read_bytes(), label=baseline_rel)
-    base_cases = base_doc.get("cases") if isinstance(base_doc, Mapping) else None
-    is_multi_case_race = isinstance(base_cases, Mapping) and len(base_cases) > 1
+    cases_ref_cost: int | None = None
+    if base_path.is_file():
+        base_doc = parse_strict_json_bytes(base_path.read_bytes(), label=baseline_rel)
+        base_cases = base_doc.get("cases") if isinstance(base_doc, Mapping) else None
+        is_multi_case_race = isinstance(base_cases, Mapping) and len(base_cases) > 1
 
-    if case_id is not None:
-        if not isinstance(base_cases, Mapping) or case_id not in base_cases:
-            raise ValueError(f"Unknown case_id {case_id!r} for ({race_id}, v{spec_version}) in {baseline_rel}.")
-        case_baseline_cost = _extract_case_cost(base_cases[case_id])
-        if case_baseline_cost is None:
-            raise ValueError(f"Missing valid integer baseline cost for case {case_id!r} in {baseline_rel}.")
+        if case_id is not None:
+            if not isinstance(base_cases, Mapping) or case_id not in base_cases:
+                raise ValueError(f"Unknown case_id {case_id!r} for ({race_id}, v{spec_version}) in {baseline_rel}.")
+            case_baseline_cost = _extract_case_cost(base_cases[case_id])
+            if case_baseline_cost is None:
+                raise ValueError(f"Missing valid integer baseline cost for case {case_id!r} in {baseline_rel}.")
+        else:
+            if is_multi_case_race:
+                raise ValueError(f"Multi-case race ({race_id}, v{spec_version}) requires explicit case_id.")
+            top_cost = base_doc.get("total_cost") if isinstance(base_doc, Mapping) else None
+            case_baseline_cost = top_cost if isinstance(top_cost, int) and not isinstance(top_cost, bool) else None
+            if case_baseline_cost is None:
+                raise ValueError(f"Missing valid integer baseline cost in {baseline_rel}.")
     else:
-        if is_multi_case_race:
-            raise ValueError(f"Multi-case race ({race_id}, v{spec_version}) requires explicit case_id.")
-        top_cost = base_doc.get("total_cost") if isinstance(base_doc, Mapping) else None
-        case_baseline_cost = top_cost if isinstance(top_cost, int) and not isinstance(top_cost, bool) else None
-        if case_baseline_cost is None:
-            raise ValueError(f"Missing valid integer baseline cost in {baseline_rel}.")
+        cases_path = base_path.parent / "cases.json"
+        if not cases_path.is_file():
+            raise ValueError(f"Frozen baseline file missing: {baseline_rel}")
+        cases_doc = parse_strict_json_bytes(cases_path.read_bytes(), label=str(cases_path.relative_to(verifier_root)))
+        cases_list = cases_doc.get("cases") if isinstance(cases_doc, Mapping) else None
+        if not isinstance(cases_list, list) or not cases_list:
+            raise ValueError(f"Invalid or empty cases list in {cases_path.relative_to(verifier_root)}.")
+        is_multi_case_race = len(cases_list) > 1
+        target_case: Mapping[str, Any] | None = None
+        if case_id is not None:
+            for item in cases_list:
+                if isinstance(item, Mapping) and item.get("case_id") == case_id:
+                    target_case = item
+                    break
+            if target_case is None:
+                raise ValueError(
+                    f"Unknown case_id {case_id!r} for ({race_id}, v{spec_version}) in "
+                    f"{cases_path.relative_to(verifier_root)}."
+                )
+        else:
+            if is_multi_case_race:
+                raise ValueError(f"Multi-case race ({race_id}, v{spec_version}) requires explicit case_id.")
+            target_case = cases_list[0] if isinstance(cases_list[0], Mapping) else None
+            if target_case is None:
+                raise ValueError(f"Invalid case entry in {cases_path.relative_to(verifier_root)}.")
+        bc = target_case.get("baseline_cost")
+        if isinstance(bc, bool) or not isinstance(bc, int) or bc < 0:
+            raise ValueError(
+                f"Missing valid integer baseline_cost for case {case_id!r} in "
+                f"{cases_path.relative_to(verifier_root)}."
+            )
+        case_baseline_cost = bc
+        rc = target_case.get("reference_cost")
+        if not isinstance(rc, bool) and isinstance(rc, int) and rc >= 0:
+            cases_ref_cost = rc
 
     all_cases_present = not (is_multi_case_race and bool(case_id))
 
     # Load verified zero-point reference floor (if present).
-    reference_incumbent_cost: int | None = None
+    reference_incumbent_cost: int | None = cases_ref_cost
     reference_case_plan: dict[str, Any] | None = None
     ref_path = verifier_root / reference_rel
     if ref_path.is_file():
@@ -488,6 +524,27 @@ def _load_case_incumbent_context(
             v = ref_doc.get("total_cost")
             if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
                 reference_incumbent_cost = v
+    else:
+        ref_sbean_path = (
+            base_path.parent / "examples" / f"reference_{case_id}.sbean"
+            if case_id is not None
+            else base_path.parent / "reference.sbean"
+        )
+        if ref_sbean_path.is_file():
+            old_sys_path = list(sys.path)
+            try:
+                if str(verifier_root) not in sys.path:
+                    sys.path.insert(0, str(verifier_root))
+                from checkers.bean import sbean as _sbean_mod  # type: ignore[import-not-found]
+                open_races_path = verifier_root / "challenges" / "open_races.json"
+                lres = _sbean_mod.lower_sbean_to_race_ir(
+                    ref_sbean_path.read_bytes(),
+                    open_races_path=open_races_path if open_races_path.is_file() else None,
+                )
+                raw_ref_plan = lres.ir_dict.get("plan") if isinstance(lres.ir_dict, Mapping) and isinstance(lres.ir_dict.get("plan"), Mapping) else lres.ir_dict
+                reference_case_plan = _canonicalize_case_plan(race_id, raw_ref_plan)
+            finally:
+                sys.path[:] = old_sys_path
 
     # Load active competitive ledger incumbent strictly matching `entry.get("case_id") == case_id`.
     ledger_incumbent_cost: int | None = None
