@@ -189,7 +189,7 @@ jobs:
                       )
                   )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "cfce2b204a6081cf9908938a644a1b04a52ba91c"
+              vref = "1fad86ae5f28110439d1d3c853174febf799b898"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 

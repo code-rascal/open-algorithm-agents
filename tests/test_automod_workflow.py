@@ -74,6 +74,27 @@ class TestAutoModWorkflow(unittest.TestCase):
         self.assertNotIn("github.event.comment", text)
         self.assertNotIn("github.event.discussion", text)
 
+    def test_automod_and_verify_workflows_pin_same_engine_sha(self) -> None:
+        automod_text = WF_PATH.read_text(encoding="utf-8")
+        verify_path = REPO_ROOT / ".github" / "workflows" / "verify-and-publish.yml"
+        self.assertTrue(verify_path.is_file())
+        verify_text = verify_path.read_text(encoding="utf-8")
+
+        m_am = re.search(
+            r"repository:\s*race-to-zero/race-to-zero-engine\s*\n\s*ref:\s*([0-9a-f]{40})",
+            automod_text,
+            re.MULTILINE,
+        )
+        m_vp = re.search(r'^\s*vref\s*=\s*"([0-9a-f]{40})"', verify_text, re.MULTILINE)
+        self.assertIsNotNone(m_am, "automod.yml must pin a 40-char engine SHA")
+        self.assertIsNotNone(m_vp, "verify-and-publish.yml must pin a 40-char engine SHA")
+        self.assertEqual(
+            m_am.group(1),
+            m_vp.group(1),
+            "automod.yml and verify-and-publish.yml must stay synchronized on the same engine SHA",
+        )
+        self.assertIn("check_registry_sync.py", automod_text)
+
 
 if __name__ == "__main__":
     unittest.main()

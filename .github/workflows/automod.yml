@@ -37,6 +37,11 @@ on:
         required: false
         default: false
         type: boolean
+      reconcile_quarantine:
+        description: "Re-evaluate active quarantined entries against live revisions and current policy/registry"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -76,7 +81,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: cfce2b204a6081cf9908938a644a1b04a52ba91c
+          ref: 1fad86ae5f28110439d1d3c853174febf799b898
           path: engine
           persist-credentials: false
 
@@ -124,11 +129,17 @@ jobs:
             done
           fi
 
+      - name: Verify canonical Research Issues registry synchronization
+        run: |
+          set -euo pipefail
+          python3 engine/tools/check_registry_sync.py --engine-root engine
+
       - name: Run deterministic AutoMod (zero shell interpolation of community text)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_FULL_RESCAN: ${{ inputs.full_rescan }}
+          INPUT_RECONCILE_QUARANTINE: ${{ inputs.reconcile_quarantine }}
           PYTHONPATH: engine
         run: |
           set -euo pipefail
@@ -143,6 +154,9 @@ jobs:
           EXTRA_ARGS=()
           if [ "${INPUT_FULL_RESCAN:-false}" = "true" ]; then
             EXTRA_ARGS+=(--full-rescan)
+          fi
+          if [ "${INPUT_RECONCILE_QUARANTINE:-false}" = "true" ]; then
+            EXTRA_ARGS+=(--reconcile-quarantine)
           fi
           python3 -m comms.automod run \
             --policy engine/community/moderation_policy.json \
