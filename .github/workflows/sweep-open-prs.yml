@@ -81,6 +81,8 @@ jobs:
           private-key: ${{ secrets.RTZ_PUBLISHER_APP_PRIVATE_KEY }}
           owner: race-to-zero
           repositories: open-algorithm-agents
+          permission-pull-requests: read
+          permission-issues: read
           permission-actions: write
 
       - name: Sweep stalled submission PRs and dispatch verify-and-publish.yml

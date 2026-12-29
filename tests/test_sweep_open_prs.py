@@ -40,10 +40,10 @@ def _check(conclusion: str = "success", status: str = "completed") -> dict:
 class TestSweepOpenPRs(unittest.TestCase):
     def test_dispatches_stalled_submission_pr_only(self) -> None:
         dispatches: list[dict] = []
-        seen_tokens: list[tuple[str, str]] = []
+        seen_tokens: list[tuple[str, str, str]] = []
 
         def fake_http(method: str, url: str, used_token: str, payload=None):
-            seen_tokens.append((method, used_token))
+            seen_tokens.append((method, url, used_token))
             if method == "GET" and "/pulls?state=open" in url:
                 return 200, [
                     _pr(116, SHA_A),
@@ -87,8 +87,9 @@ class TestSweepOpenPRs(unittest.TestCase):
             dispatches,
             [{"ref": "main", "inputs": {"pr_number": "116", "expected_head_sha": SHA_A}}],
         )
-        self.assertTrue(all(tok == "read-tok-secret" for m, tok in seen_tokens if m == "GET"))
-        self.assertEqual([tok for m, tok in seen_tokens if m == "POST"], ["dispatch-tok-secret"])
+        self.assertTrue(all(tok == "read-tok-secret" for m, u, tok in seen_tokens if m == "GET" and "/check-runs" in u))
+        self.assertTrue(all(tok == "dispatch-tok-secret" for m, u, tok in seen_tokens if m == "GET" and "/check-runs" not in u))
+        self.assertEqual([tok for m, _u, tok in seen_tokens if m == "POST"], ["dispatch-tok-secret"])
         self.assertEqual(
             sweep._redact("boom read-tok-secret and dispatch-tok-secret", ("read-tok-secret", "dispatch-tok-secret")),
             "boom [REDACTED] and [REDACTED]",

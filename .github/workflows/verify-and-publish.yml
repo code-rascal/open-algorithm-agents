@@ -40,7 +40,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "fd806f8e844a5c14acbae631097242619cf82ebc"
+        default: "eed14b472b872434acbf27a96035cb692681a190"
         type: string
 
 permissions:
@@ -69,6 +69,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       expected_head_sha: ${{ steps.resolve.outputs.expected_head_sha }}
       verifier_commit_sha: ${{ steps.resolve.outputs.verifier_commit_sha }}
+      pr_is_open: ${{ steps.resolve.outputs.pr_is_open }}
     steps:
       - name: Verify immutable repository IDs (flagship 1515721584, engine 1515109377)
         env:
@@ -113,6 +114,7 @@ jobs:
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_PR_NUM: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys, urllib.request
@@ -135,6 +137,7 @@ jobs:
               with urllib.request.urlopen(req, timeout=20) as resp:
                   return json.loads(resp.read().decode("utf-8"))
 
+          pr_is_open = True
           if event == "workflow_dispatch":
               pr_num = os.environ.get("INPUT_PR_NUMBER", "").strip()
               head_sha = os.environ.get("INPUT_HEAD_SHA", "").strip()
@@ -145,22 +148,48 @@ jobs:
                   raise SystemExit(f"ERROR: invalid expected_head_sha {head_sha!r}")
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid verifier_ref {vref!r}")
+              pr_obj = api_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+              if pr_obj.get("state") != "open":
+                  pr_is_open = False
+                  print(f"Skipping closed/merged PR #{pr_num} (state={pr_obj.get('state')!r}).")
           else:
               head_sha = os.environ.get("WR_HEAD_SHA", "").strip()
               head_branch = os.environ.get("WR_HEAD_BRANCH", "").strip()
               head_repo = os.environ.get("WR_HEAD_REPO", "").strip()
-              open_prs = rpv.fetch_paginated_open_prs(repo, token)
-              pr_num = str(
-                  rpv.resolve_workflow_run_pr(
-                      open_prs,
-                      head_sha=head_sha,
-                      head_repo=head_repo,
-                      head_branch=head_branch,
-                      base_ref="main",
+              wr_pr_num = os.environ.get("WR_PR_NUM", "").strip()
+              if re.fullmatch(r"[1-9][0-9]*", wr_pr_num):
+                  pr_obj = api_get(f"https://api.github.com/repos/{repo}/pulls/{wr_pr_num}")
+                  base_obj = pr_obj.get("base") or {}
+                  head_obj = pr_obj.get("head") or {}
+                  head_repo_obj = head_obj.get("repo") or {}
+                  if (
+                      base_obj.get("ref") != "main"
+                      or head_obj.get("sha") != head_sha
+                      or head_repo_obj.get("full_name") != head_repo
+                      or head_obj.get("ref") != head_branch
+                  ):
+                      raise SystemExit(
+                          f"ERROR: workflow_run PR #{wr_pr_num} metadata mismatch "
+                          f"(base={base_obj.get('ref')!r}, head_sha={head_obj.get('sha')!r}, "
+                          f"head_repo={head_repo_obj.get('full_name')!r}, head_ref={head_obj.get('ref')!r})."
+                      )
+                  pr_num = wr_pr_num
+                  if pr_obj.get("state") != "open":
+                      pr_is_open = False
+                      print(f"Skipping closed/merged PR #{pr_num} (state={pr_obj.get('state')!r}).")
+              else:
+                  open_prs = rpv.fetch_paginated_open_prs(repo, token)
+                  pr_num = str(
+                      rpv.resolve_workflow_run_pr(
+                          open_prs,
+                          head_sha=head_sha,
+                          head_repo=head_repo,
+                          head_branch=head_branch,
+                          base_ref="main",
+                      )
                   )
-              )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "fd806f8e844a5c14acbae631097242619cf82ebc"
+              vref = "eed14b472b872434acbf27a96035cb692681a190"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
@@ -168,10 +197,12 @@ jobs:
               out.write(f"pr_number={pr_num}\n")
               out.write(f"expected_head_sha={head_sha}\n")
               out.write(f"verifier_commit_sha={vref}\n")
-          print(f"Resolved PR #{pr_num} head={head_sha} verifier={vref}")
+              out.write(f"pr_is_open={'true' if pr_is_open else 'false'}\n")
+          print(f"Resolved PR #{pr_num} open={pr_is_open} head={head_sha} verifier={vref}")
           PY
 
       - name: Checkout pinned race-to-zero-engine verifier
+        if: steps.resolve.outputs.pr_is_open == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
@@ -180,11 +211,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python 3.12
+        if: steps.resolve.outputs.pr_is_open == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
       - name: Re-screen PR and download bounded candidate bytes via REST API
+        if: steps.resolve.outputs.pr_is_open == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -203,6 +236,7 @@ jobs:
             --out-dir "$RUNNER_TEMP/candidate"
 
       - name: Install pinned Lean 4.14.0 release tarball (SHA-256 verified, no installer script)
+        if: steps.resolve.outputs.pr_is_open == 'true'
         env:
           LEAN_URL: "https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst"
           LEAN_SHA256: "320f18e7d58271d95fced740522b5a5ed41b85b2af5bf0e8ab9a8dbc380e450a"
@@ -219,6 +253,7 @@ jobs:
           echo "/opt/lean-4.14.0-linux/bin" >> "$GITHUB_PATH"
 
       - name: Overlay live competition-data ledger if branch exists (read-only)
+        if: steps.resolve.outputs.pr_is_open == 'true'
         run: |
           set -euo pipefail
           if git ls-remote --heads https://github.com/race-to-zero/race-to-zero-engine.git competition-data | grep -q 'refs/heads/competition-data'; then
@@ -233,6 +268,7 @@ jobs:
           fi
 
       - name: Build Lean 4.14.0 workspace, verify allowed axioms, and run isolated PR replay
+        if: steps.resolve.outputs.pr_is_open == 'true'
         env:
           PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ steps.resolve.outputs.expected_head_sha }}
@@ -257,11 +293,13 @@ jobs:
             --out verification-result.json
 
       - name: Attest verification-result.json with Sigstore
+        if: steps.resolve.outputs.pr_is_open == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: verification-result.json
 
       - name: Upload verification result artifact
+        if: steps.resolve.outputs.pr_is_open == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verification-result
@@ -274,7 +312,8 @@ jobs:
       - verify-submission
     if: >-
       vars.RTZ_STAGE_1_2_ENABLED == 'true' &&
-      needs.verify-submission.result == 'success'
+      needs.verify-submission.result == 'success' &&
+      needs.verify-submission.outputs.pr_is_open == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

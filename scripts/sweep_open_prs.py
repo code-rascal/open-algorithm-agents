@@ -197,12 +197,16 @@ def sweep_open_prs(
         raise ValueError(f"Invalid current_verifier_ref: {current_verifier_ref!r}")
     verifier_ref = current_verifier_ref.lower() if current_verifier_ref else None
 
+    # Use the 5,000 req/hr App token for pulls/files/comments/runs/dispatches; keep GITHUB_TOKEN
+    # strictly for `/commits/{sha}/check-runs` (the App lacks checks:read), cutting GITHUB_TOKEN use >80%.
+    api_token = dispatch_token or token
+
     open_prs: list[Any] = []
     for page in range(1, 6):
         _, page_prs = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/pulls?state=open&base=main&per_page=100&page={page}",
-            token,
+            api_token,
         )
         if not isinstance(page_prs, list):
             if page == 1:
@@ -217,7 +221,7 @@ def sweep_open_prs(
         _, wf_resp = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/runs?per_page=100&page={page}",
-            token,
+            api_token,
         )
         page_runs = wf_resp.get("workflow_runs", []) if isinstance(wf_resp, Mapping) else []
         if not isinstance(page_runs, list):
@@ -251,7 +255,7 @@ def sweep_open_prs(
         _, pr_files = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/pulls/{pr_number}/files?per_page=100",
-            token,
+            api_token,
         )
         if not isinstance(pr_files, list):
             pr_files = []
@@ -282,7 +286,7 @@ def sweep_open_prs(
         _, comments = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments?per_page=100",
-            token,
+            api_token,
         )
         if not isinstance(comments, list):
             comments = []

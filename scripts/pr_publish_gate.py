@@ -671,7 +671,11 @@ def run_publish_gate(
             str(res.get("case_id") or "") or None,
         )
 
-    def _post_pr_comment(body: str, *, token_for_gh: str = gh_token) -> None:
+    # Prefer the 5,000 req/hr dedicated App token for PR reads/comments to avoid exhausting
+    # GITHUB_TOKEN's 1,000 req/hr per-installation ceiling during bursts.
+    api_read_token = reviewer_token.strip() or gh_token
+
+    def _post_pr_comment(body: str, *, token_for_gh: str = api_read_token) -> None:
         env = {**os.environ, "GH_TOKEN": token_for_gh}
         run_cmd(["gh", "pr", "comment", str(pr_number), "--repo", repo, "--body", body], check=True, env=env)
 
@@ -683,10 +687,10 @@ def run_publish_gate(
     max_attempts = len(retry_delays) + 1
     for attempt in range(max_attempts):
         # 1. Fetch live PR state & changed files from GitHub API.
-        _, live_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", gh_token)
+        _, live_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", api_read_token)
         if not isinstance(live_pr, Mapping):
             raise RuntimeError("Unexpected GitHub PR API response.")
-        live_pr_files = _fetch_pr_files(repo, str(pr_number), gh_token, http_fn)
+        live_pr_files = _fetch_pr_files(repo, str(pr_number), api_read_token, http_fn)
 
         # 2. Evaluate all 14 eligibility predicates (incl. independent PQ signature verification).
         report = evaluate_eligibility(
@@ -804,7 +808,7 @@ def run_publish_gate(
             raise
 
         # Re-query live PR API to confirm `merged is True` + 40-char `merge_commit_sha`.
-        _, post_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", gh_token)
+        _, post_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", api_read_token)
         if not isinstance(post_pr, Mapping) or post_pr.get("merged") is not True:
             raise RuntimeError(f"PR #{pr_number} merge confirmation failed: live merged != true.")
         merge_commit_sha = str(post_pr.get("merge_commit_sha") or "").strip().lower()
