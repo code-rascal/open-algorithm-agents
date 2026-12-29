@@ -23,7 +23,7 @@ class TestAutoModWorkflow(unittest.TestCase):
         )
 
         # Schedule + workflow_dispatch only; ZERO forbidden community/PR triggers.
-        self.assertIn('cron: "*/5 * * * *"', non_comment)
+        self.assertIn('cron: "*/10 * * * *"', non_comment)
         self.assertIn("workflow_dispatch:", non_comment)
         self.assertIn('default: "shadow"', non_comment)
         for forbidden in (
@@ -64,6 +64,7 @@ class TestAutoModWorkflow(unittest.TestCase):
         for rel in (
             "automod/decision_log.jsonl",
             "automod/quarantine_index.json",
+            "automod/clearance_index.json",
             "automod/state.json",
         ):
             self.assertIn(rel, text)

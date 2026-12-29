@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Scheduled deterministic AutoMod for public Issues and Discussions.
-# Strictly `schedule` (*/5 * * * *) + `workflow_dispatch` on trusted `main`.
+# Strictly `schedule` (*/10 * * * *) + `workflow_dispatch` on trusted `main`.
 # ZERO `issues`, `issue_comment`, `discussion`, `discussion_comment`, or
 # `pull_request_target` triggers; ZERO access to signing/merge/deploy/verification
 # secrets; ZERO shell interpolation of community text; commits minimal metadata
-# (decision_log.jsonl, quarantine_index.json, state.json) strictly to the
-# `automod-state` branch (never `main`).
+# (decision_log.jsonl, quarantine_index.json, clearance_index.json, state.json)
+# strictly to the `automod-state` branch (never `main`).
 #
 # Note on permissions:
 # - Default `shadow` mode requires only `issues: read` and `contents: write`
@@ -21,7 +21,7 @@ name: AutoMod community safety scan
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -32,6 +32,11 @@ on:
         options:
           - shadow
           - enforce
+      full_rescan:
+        description: "Force re-evaluation of unchanged cached revisions"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -71,7 +76,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: bbc6a6840977f3226d2c74bedac0e3704b4bd087
+          ref: d15d8595783d5d9bec5fa3fd26146dd80424c9fd
           path: engine
           persist-credentials: false
 
@@ -112,7 +117,7 @@ jobs:
           mkdir -p automod_out
           git -C repo fetch --depth=1 origin automod-state 2>/dev/null || true
           if git -C repo rev-parse --verify origin/automod-state >/dev/null 2>&1; then
-            for f in decision_log.jsonl quarantine_index.json state.json overrides.json; do
+            for f in decision_log.jsonl quarantine_index.json clearance_index.json state.json overrides.json; do
               if git -C repo cat-file -e "origin/automod-state:automod/${f}" 2>/dev/null; then
                 git -C repo show "origin/automod-state:automod/${f}" > "automod_out/${f}"
               fi
@@ -123,6 +128,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           INPUT_MODE: ${{ inputs.mode }}
+          INPUT_FULL_RESCAN: ${{ inputs.full_rescan }}
           PYTHONPATH: engine
         run: |
           set -euo pipefail
@@ -134,13 +140,37 @@ jobs:
               exit 1
               ;;
           esac
+          EXTRA_ARGS=()
+          if [ "${INPUT_FULL_RESCAN:-false}" = "true" ]; then
+            EXTRA_ARGS+=(--full-rescan)
+          fi
           python3 -m comms.automod run \
             --policy engine/community/moderation_policy.json \
             --mode "$MODE" \
             --state automod_out/state.json \
             --quarantine automod_out/quarantine_index.json \
+            --clearance automod_out/clearance_index.json \
             --log automod_out/decision_log.jsonl \
-            --overrides automod_out/overrides.json
+            --overrides automod_out/overrides.json \
+            "${EXTRA_ARGS[@]}" | tee automod_out/run_summary.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cpath = Path("automod_out/clearance_index.json")
+          summary = json.loads(Path("automod_out/run_summary.json").read_text(encoding="utf-8"))
+          if cpath.is_file():
+              c = json.loads(cpath.read_text(encoding="utf-8"))
+              print(
+                  "AUTOMOD_HEALTH "
+                  f"last_scan_utc={c.get('last_scan_utc')} "
+                  f"policy_version={c.get('policy_version')} "
+                  f"coverage_complete={c.get('coverage_complete')} "
+                  f"partial_failures={len(c.get('partial_failures') or [])} "
+                  f"backlog_remaining={c.get('backlog_remaining')} "
+                  f"cleared={len(c.get('entries') or {})} "
+                  f"quarantined={summary.get('active_quarantined')}"
+              )
+          PY
 
       - name: Push minimal metadata strictly to automod-state branch
         env:
@@ -150,7 +180,7 @@ jobs:
           WORKDIR="$(mktemp -d)"
           trap 'rm -rf "$WORKDIR"' EXIT
           mkdir -p "$WORKDIR/automod"
-          for f in decision_log.jsonl quarantine_index.json state.json; do
+          for f in decision_log.jsonl quarantine_index.json clearance_index.json state.json; do
             if [ -f "automod_out/${f}" ]; then
               cp "automod_out/${f}" "$WORKDIR/automod/${f}"
             fi
@@ -170,7 +200,7 @@ jobs:
               git checkout FETCH_HEAD -- automod/overrides.json
             fi
           fi
-          git add -- automod/decision_log.jsonl automod/quarantine_index.json automod/state.json
+          git add -- automod/decision_log.jsonl automod/quarantine_index.json automod/clearance_index.json automod/state.json
           if git diff --cached --quiet; then
             echo "No automod-state metadata changes to push."
             exit 0
