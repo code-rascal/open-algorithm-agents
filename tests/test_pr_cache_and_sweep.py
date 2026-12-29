@@ -179,7 +179,7 @@ class TestSweepClassificationAndPrioritization(unittest.TestCase):
             pr_metadata_fn=lambda pr: meta_map.get(pr["number"]),
             http_fn=fake_http,
         )
-        # PR 2 (0 prior attempts) prioritised ahead of PR 1 (1 prior attempt), capped at max_dispatches=1!
+        # PR 2 (0 prior attempts) prioritized ahead of PR 1 (1 prior attempt), capped at max_dispatches=1!
         self.assertEqual(res["dispatched"], [2])
         cls_by_pr = {d["pr_number"]: d["classification"] for d in res["decisions"]}
         self.assertEqual(cls_by_pr[2], "eligible_stalled")

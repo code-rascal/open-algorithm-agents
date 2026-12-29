@@ -380,7 +380,7 @@ def sweep_open_prs(
             "prior_attempts": len(head_attempts),
         })
 
-    # Prioritise eligible non-superseded, non-duplicate PRs deterministically (fewest attempts, then earliest PR).
+    # Prioritize eligible non-superseded, non-duplicate PRs deterministically (fewest attempts, then earliest PR).
     eligible_candidates.sort(key=lambda item: (int(item["prior_attempts"]), int(item["pr_number"])))
     eligible_remaining = 0
     for cand in eligible_candidates:

@@ -57,7 +57,9 @@ MAX_STRING_LENGTH = 2048
 MAX_INT_ABS = 10**18
 
 ALGORITHM_RACE_RE = re.compile(r"^(?:[A-Z][0-9]{2}|CL[0-9]{2})$")
-OPTIMISER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
+OPTIMIZER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
+# Backward-compatible alias.
+OPTIMISER_RACE_RE = OPTIMIZER_RACE_RE
 VERSION_SEG_RE = re.compile(r"^v([1-9][0-9]{0,3})$")
 SUBMISSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -785,7 +787,7 @@ def screen_pr_files(
     ver_match = VERSION_SEG_RE.fullmatch(path_ver_seg)
     path_spec_ver = int(ver_match.group(1)) if ver_match else -1
 
-    is_optimiser_race = bool(OPTIMISER_RACE_RE.fullmatch(path_race))
+    is_optimizer_race = bool(OPTIMIZER_RACE_RE.fullmatch(path_race))
 
     if "metadata.json" not in files_by_name:
         errors.append("Missing required metadata.json.")
@@ -796,8 +798,8 @@ def screen_pr_files(
             f"Submission PR must contain exactly one candidate file (found: {present_cands})."
         )
 
-    if "candidate.obean" in files_by_name and not is_optimiser_race:
-        errors.append("candidate.obean is forbidden outside the optimiser track (OPT-* races).")
+    if "candidate.obean" in files_by_name and not is_optimizer_race:
+        errors.append("candidate.obean is forbidden outside the optimizer track (OPT-* races).")
 
     cand_name = present_cands[0] if len(present_cands) == 1 else None
     cand_bytes = files_by_name[cand_name].content_bytes if cand_name and files_by_name[cand_name].content_bytes is not None else None
@@ -826,7 +828,7 @@ def screen_pr_files(
                     errors=errors,
                 )
 
-    track = parsed_meta.get("track") if isinstance(parsed_meta, dict) else ("optimiser" if is_optimiser_race else "algorithm")
+    track = parsed_meta.get("track") if isinstance(parsed_meta, dict) else ("optimiser" if is_optimizer_race else "algorithm")
 
     sbean_version: int | None = None
     sbean_kind: str | None = None
