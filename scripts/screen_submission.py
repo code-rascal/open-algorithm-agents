@@ -22,7 +22,9 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any, Mapping, Sequence
 import urllib.error
@@ -892,17 +894,86 @@ def _github_api_json(url: str, token: str, *, accept: str = "application/vnd.git
         raise ValueError(f"GitHub API HTTP {exc.code} for {url}.") from exc
 
 
-def _resolve_git_entry_mode(repo: str, head_sha: str, norm_path: str, token: str) -> str | None:
-    """Walk git trees non-recursively along the path to obtain exact git file mode."""
-    parts = norm_path.split("/")
-    commit = _github_api_json(f"https://api.github.com/repos/{repo}/git/commits/{head_sha}", token)
-    tree_sha = commit.get("tree", {}).get("sha")
-    if not isinstance(tree_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", tree_sha):
+def _verify_local_base_root(local_base_root: Path | None, base_sha: str) -> Path | None:
+    """Return resolved `local_base_root` iff it is a git checkout with HEAD == `base_sha`."""
+    if local_base_root is None or not re.fullmatch(r"[0-9a-f]{40}", base_sha):
         return None
+    if not local_base_root.is_dir():
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(local_base_root), "rev-parse", "--verify", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0 or proc.stdout.strip().lower() != base_sha:
+        return None
+    return local_base_root.resolve()
+
+
+def _fetch_recursive_head_tree(
+    repo: str,
+    head_sha: str,
+    token: str,
+) -> dict[str, dict[str, Any]] | None:
+    """Fetch complete git tree at `head_sha` in 1 API call; return None to fall back if truncated/oversized."""
+    try:
+        tree_resp = _github_api_json(
+            f"https://api.github.com/repos/{repo}/git/trees/{head_sha}?recursive=1",
+            token,
+        )
+    except ValueError as exc:
+        if "exceeded 2 MiB" in str(exc):
+            return None
+        raise
+    if not isinstance(tree_resp, dict) or tree_resp.get("truncated") is not False:
+        return None
+    raw_entries = tree_resp.get("tree")
+    if not isinstance(raw_entries, list):
+        return None
+    entry_map: dict[str, dict[str, Any]] = {}
+    for ent in raw_entries:
+        if isinstance(ent, dict) and isinstance(ent.get("path"), str):
+            entry_map[ent["path"]] = ent
+    return entry_map
+
+
+def _resolve_git_entry_mode(
+    repo: str,
+    head_sha: str,
+    norm_path: str,
+    token: str,
+    *,
+    _cache: dict[str, Any] | None = None,
+) -> str | None:
+    """Walk git trees non-recursively along the path to obtain exact git file mode (cached per PR)."""
+    parts = norm_path.split("/")
+    commit_cache: dict[str, str | None] = _cache.setdefault("commits", {}) if _cache is not None else {}
+    tree_cache: dict[str, list[dict[str, Any]] | None] = _cache.setdefault("trees", {}) if _cache is not None else {}
+
+    if head_sha in commit_cache:
+        tree_sha = commit_cache[head_sha]
+    else:
+        commit = _github_api_json(f"https://api.github.com/repos/{repo}/git/commits/{head_sha}", token)
+        raw_tsha = commit.get("tree", {}).get("sha") if isinstance(commit, dict) else None
+        tree_sha = raw_tsha if isinstance(raw_tsha, str) and re.fullmatch(r"[0-9a-f]{40}", raw_tsha) else None
+        commit_cache[head_sha] = tree_sha
+    if tree_sha is None:
+        return None
+
     for idx, part in enumerate(parts):
-        tree = _github_api_json(f"https://api.github.com/repos/{repo}/git/trees/{tree_sha}", token)
-        entries = tree.get("tree")
-        if not isinstance(entries, list):
+        if tree_sha in tree_cache:
+            entries = tree_cache[tree_sha]
+        else:
+            tree = _github_api_json(f"https://api.github.com/repos/{repo}/git/trees/{tree_sha}", token)
+            raw_entries = tree.get("tree") if isinstance(tree, dict) else None
+            entries = raw_entries if isinstance(raw_entries, list) else None
+            tree_cache[tree_sha] = entries
+        if entries is None:
             return None
         match = next((e for e in entries if isinstance(e, dict) and e.get("path") == part), None)
         if match is None:
@@ -912,9 +983,10 @@ def _resolve_git_entry_mode(repo: str, head_sha: str, norm_path: str, token: str
             return str(mode) if mode is not None else None
         if match.get("type") != "tree":
             return str(match.get("mode") or "")
-        tree_sha = str(match.get("sha") or "")
-        if not re.fullmatch(r"[0-9a-f]{40}", tree_sha):
+        next_sha = str(match.get("sha") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", next_sha):
             return None
+        tree_sha = next_sha
     return None
 
 
@@ -924,6 +996,7 @@ def fetch_and_screen_pr_api(
     token: str,
     *,
     expected_head_sha: str | None = None,
+    local_base_root: Path | None = None,
 ) -> tuple[ScreenResult, dict[str, Any]]:
     """Fetch PR files & bounded raw bytes via GitHub REST API without checking out PR code."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
@@ -962,6 +1035,16 @@ def fetch_and_screen_pr_api(
     if not isinstance(api_files, list):
         raise ValueError("Unexpected PR files API response.")
 
+    verified_base_root = _verify_local_base_root(local_base_root, base_sha)
+    has_added_valid_path = any(
+        str(it.get("status") or "modified") == "added"
+        and _validate_path_syntax(str(it.get("filename") or ""))[1] is None
+        for it in api_files
+        if isinstance(it, dict)
+    )
+    recursive_tree = _fetch_recursive_head_tree(repo, head_sha, token) if has_added_valid_path else None
+    tree_walk_cache: dict[str, Any] = {}
+
     entries: list[PRFileEntry] = []
     existing_accepted_dirs: set[str] = set()
     checked_base_dirs: set[str] = set()
@@ -974,19 +1057,42 @@ def fetch_and_screen_pr_api(
         content_bytes: bytes | None = None
         size_bytes: int | None = None
         is_existing_accepted = False
+        tree_entry: dict[str, Any] | None = None
 
         norm_path, syntax_err = _validate_path_syntax(raw_path)
         if syntax_err is None and norm_path is not None and status == "added":
-            resolved_mode = _resolve_git_entry_mode(repo, head_sha, norm_path, token)
+            if recursive_tree is not None:
+                tree_entry = recursive_tree.get(norm_path)
+                if tree_entry is not None and tree_entry.get("mode") is not None:
+                    resolved_mode: str | None = str(tree_entry["mode"])
+                else:
+                    resolved_mode = None
+            else:
+                resolved_mode = _resolve_git_entry_mode(
+                    repo, head_sha, norm_path, token, _cache=tree_walk_cache
+                )
+
             if resolved_mode is not None:
                 mode = resolved_mode
                 if mode == "120000":
                     file_type = "symlink"
                 elif mode == "160000":
                     file_type = "submodule"
+                elif tree_entry is not None and tree_entry.get("type") == "tree":
+                    file_type = "dir"
 
             # Verify neither the file nor its submission directory already exists at base_sha.
-            if re.fullmatch(r"[0-9a-f]{40}", base_sha):
+            if verified_base_root is not None:
+                parts = norm_path.split("/")
+                if os.path.lexists(str(verified_base_root.joinpath(*parts))):
+                    is_existing_accepted = True
+                if len(parts) == 5 and parts[0] == "submissions":
+                    sub_dir = "/".join(parts[:4])
+                    if sub_dir not in checked_base_dirs:
+                        checked_base_dirs.add(sub_dir)
+                        if os.path.lexists(str(verified_base_root.joinpath(*parts[:4]))):
+                            existing_accepted_dirs.add(sub_dir)
+            elif re.fullmatch(r"[0-9a-f]{40}", base_sha):
                 try:
                     _github_api_json(
                         f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={base_sha}",
@@ -1021,19 +1127,45 @@ def fetch_and_screen_pr_api(
                 and len(norm_path.split("/")) == 5
                 and norm_path.startswith("submissions/")
             ):
-                meta = _github_api_json(
-                    f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={head_sha}",
-                    token,
+                limit = FILE_BYTE_LIMITS[fname]
+                blob_sha = (
+                    str(tree_entry.get("sha") or "")
+                    if tree_entry is not None and tree_entry.get("type") == "blob"
+                    else ""
                 )
-                if not isinstance(meta, dict):
-                    file_type = "dir"
+                if tree_entry is not None and re.fullmatch(r"[0-9a-f]{40}", blob_sha):
+                    raw_size = tree_entry.get("size")
+                    if isinstance(raw_size, int) and not isinstance(raw_size, bool):
+                        size_bytes = raw_size
+                    if size_bytes is not None and size_bytes > limit:
+                        # Skip downloading oversized blob; screen_pr_files rejects it.
+                        pass
+                    else:
+                        blob = _github_api_json(
+                            f"https://api.github.com/repos/{repo}/git/blobs/{blob_sha}",
+                            token,
+                        )
+                        if not isinstance(blob, dict):
+                            file_type = "dir"
+                        else:
+                            bsize = int(blob.get("size") if blob.get("size") is not None else 0)
+                            size_bytes = bsize
+                            if bsize <= limit and blob.get("encoding") == "base64":
+                                raw_b64 = str(blob.get("content") or "")
+                                content_bytes = base64.b64decode(raw_b64, validate=False)
                 else:
-                    file_type = str(meta.get("type") or "unknown")
-                    size_bytes = int(meta.get("size") or 0)
-                    limit = FILE_BYTE_LIMITS[fname]
-                    if file_type == "file" and size_bytes <= limit and meta.get("encoding") == "base64":
-                        raw_b64 = str(meta.get("content") or "")
-                        content_bytes = base64.b64decode(raw_b64, validate=False)
+                    meta = _github_api_json(
+                        f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={head_sha}",
+                        token,
+                    )
+                    if not isinstance(meta, dict):
+                        file_type = "dir"
+                    else:
+                        file_type = str(meta.get("type") or "unknown")
+                        size_bytes = int(meta.get("size") or 0)
+                        if file_type == "file" and size_bytes <= limit and meta.get("encoding") == "base64":
+                            raw_b64 = str(meta.get("content") or "")
+                            content_bytes = base64.b64decode(raw_b64, validate=False)
 
         entries.append(
             PRFileEntry(
@@ -1065,6 +1197,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     parser.add_argument("--pr-number", type=int, default=int(os.environ.get("PR_NUMBER", "0") or 0))
     parser.add_argument("--expected-head-sha", default=os.environ.get("EXPECTED_HEAD_SHA") or None)
+    parser.add_argument(
+        "--local-base-root",
+        default=str(Path(__file__).resolve().parent.parent),
+        help="Trusted local checkout checked against base.sha via git rev-parse HEAD to avoid base /contents API calls.",
+    )
     args = parser.parse_args(argv)
 
     token = os.environ.get("GITHUB_TOKEN", "")
@@ -1078,6 +1215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.pr_number,
             token,
             expected_head_sha=args.expected_head_sha,
+            local_base_root=Path(args.local_base_root) if args.local_base_root else None,
         )
     except ValueError as exc:
         print(json.dumps({"ok": False, "errors": [str(exc)]}, indent=2))

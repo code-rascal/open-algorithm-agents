@@ -35,6 +35,7 @@ import urllib.request
 
 DEFAULT_REPO = "race-to-zero/open-algorithm-agents"
 REQUIRED_SCREEN_CHECK = "Screen submission PR (read-only, no PR checkout)"
+SCREEN_WORKFLOW_FILE = "screen-submission.yml"
 VERIFY_WORKFLOW_FILE = "verify-and-publish.yml"
 DEFAULT_VERIFY_WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / VERIFY_WORKFLOW_FILE
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -217,6 +218,33 @@ def _classify_and_prioritize_decision(
     return None, None, extra
 
 
+def _screen_passed_from_workflow_runs(
+    screen_runs: Sequence[Mapping[str, Any]],
+    head_sha: str,
+) -> bool | None:
+    """Return True/False if a pull_request screen-submission.yml run exists for `head_sha`, else None."""
+    matches = [
+        run
+        for run in screen_runs
+        if isinstance(run, Mapping)
+        and str(run.get("event") or "").lower() == "pull_request"
+        and str(run.get("head_sha") or "").strip().lower() == head_sha
+    ]
+    if not matches:
+        return None
+    latest = max(
+        matches,
+        key=lambda r: (
+            str(r.get("updated_at") or r.get("created_at") or ""),
+            int(r["id"]) if isinstance(r.get("id"), int) and not isinstance(r.get("id"), bool) else 0,
+        ),
+    )
+    return (
+        str(latest.get("status") or "").lower() == "completed"
+        and str(latest.get("conclusion") or "").lower() == "success"
+    )
+
+
 def sweep_open_prs(
     *,
     repo: str = DEFAULT_REPO,
@@ -228,6 +256,7 @@ def sweep_open_prs(
     current_verifier_ref: str | None = None,
     live_incumbents: Mapping[tuple[str, int, str | None], int] | None = None,
     pr_metadata_fn: Callable[[Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
+    use_screen_workflow_runs: bool = False,
     http_fn: Callable[..., tuple[int, Any]] = _http_json,
 ) -> dict[str, Any]:
     if not _REPO_RE.fullmatch(repo):
@@ -239,7 +268,7 @@ def sweep_open_prs(
     verifier_ref = current_verifier_ref.lower() if current_verifier_ref else None
 
     # Use the 5,000 req/hr App token for pulls/files/comments/runs/dispatches; keep GITHUB_TOKEN
-    # strictly for `/commits/{sha}/check-runs` (the App lacks checks:read), cutting GITHUB_TOKEN use >80%.
+    # strictly as a fallback for `/commits/{sha}/check-runs` (live App lacks checks:read).
     api_token = dispatch_token or token
 
     open_prs: list[Any] = []
@@ -270,6 +299,23 @@ def sweep_open_prs(
         workflow_runs.extend(page_runs)
         if len(page_runs) < 100:
             break
+
+    screen_workflow_runs: list[Any] = []
+    if use_screen_workflow_runs:
+        for page in range(1, 6):
+            _, sr_resp = http_fn(
+                "GET",
+                f"https://api.github.com/repos/{repo}/actions/workflows/{SCREEN_WORKFLOW_FILE}/runs?per_page=100&page={page}",
+                api_token,
+            )
+            page_sr = sr_resp.get("workflow_runs", []) if isinstance(sr_resp, Mapping) else []
+            if not isinstance(page_sr, list):
+                break
+            screen_workflow_runs.extend(page_sr)
+            if len(page_sr) < 100:
+                break
+
+    check_runs_cache: dict[str, bool] = {}
 
     decisions: list[dict[str, Any]] = []
     dispatched: list[int] = []
@@ -316,19 +362,23 @@ def sweep_open_prs(
             decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "too_many_changed_files"})
             continue
 
-        _, checks_resp = http_fn(
-            "GET",
-            f"https://api.github.com/repos/{repo}/commits/{head_sha}/check-runs?per_page=100",
-            token,
-        )
-        check_runs = checks_resp.get("check_runs", []) if isinstance(checks_resp, Mapping) else []
-        if not _screen_check_passed(check_runs):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "screen_check_not_success"})
-            continue
-
+        # Evaluate zero-GITHUB_TOKEN checks FIRST (already-fetched verify runs & App-token comments)
+        # so active, exhausted, or already-rejected PRs never burn /check-runs quota.
         matched_runs = _matching_verify_runs(workflow_runs, pr_number=pr_number, head_sha=head_sha)
         if _verify_run_active(matched_runs):
             decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "already_running"})
+            continue
+
+        # Count only attempts matching this exact head_sha (via commit head_sha or run-name display_title).
+        head_attempts = [
+            r for r in matched_runs
+            if str(r.get("head_sha") or "").lower() == head_sha
+            or head_sha in str(r.get("display_title") or "").lower()
+        ]
+        if len(head_attempts) >= max_retries:
+            msg = f"PR #{pr_number} ({head_sha[:12]}) reached max retries ({len(head_attempts)}/{max_retries}); operator review needed."
+            warnings.append(msg)
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "max_retries_reached", "attempts": len(head_attempts)})
             continue
 
         _, comments = http_fn(
@@ -342,16 +392,25 @@ def sweep_open_prs(
             decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "already_rejected_for_head"})
             continue
 
-        # Count only attempts matching this exact head_sha (via commit head_sha or run-name display_title).
-        head_attempts = [
-            r for r in matched_runs
-            if str(r.get("head_sha") or "").lower() == head_sha
-            or head_sha in str(r.get("display_title") or "").lower()
-        ]
-        if len(head_attempts) >= max_retries:
-            msg = f"PR #{pr_number} ({head_sha[:12]}) reached max retries ({len(head_attempts)}/{max_retries}); operator review needed."
-            warnings.append(msg)
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "max_retries_reached", "attempts": len(head_attempts)})
+        screen_ok: bool | None = (
+            _screen_passed_from_workflow_runs(screen_workflow_runs, head_sha)
+            if use_screen_workflow_runs
+            else None
+        )
+        if screen_ok is None:
+            if head_sha in check_runs_cache:
+                screen_ok = check_runs_cache[head_sha]
+            else:
+                _, checks_resp = http_fn(
+                    "GET",
+                    f"https://api.github.com/repos/{repo}/commits/{head_sha}/check-runs?per_page=100",
+                    token,
+                )
+                check_runs = checks_resp.get("check_runs", []) if isinstance(checks_resp, Mapping) else []
+                screen_ok = _screen_check_passed(check_runs)
+                check_runs_cache[head_sha] = screen_ok
+        if not screen_ok:
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "screen_check_not_success"})
             continue
 
         meta = pr_metadata_fn(pr) if pr_metadata_fn is not None else None
@@ -473,13 +532,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-dispatches", type=int, default=25)
     parser.add_argument("--max-retries", type=int, default=3)
     parser.add_argument("--verifier-ref", default=None)
+    parser.add_argument(
+        "--use-screen-runs",
+        action="store_true",
+        help="Check screen-submission.yml runs via App token before falling back to /commits/{sha}/check-runs.",
+    )
     args = parser.parse_args(argv)
 
     token = os.environ.get("GH_TOKEN", "").strip()
-    if not token:
-        raise SystemExit("ERROR: GH_TOKEN is required.")
     dispatch_token = os.environ.get("GH_DISPATCH_TOKEN", "").strip() or token
+    if not token:
+        token = dispatch_token
+    if not token:
+        raise SystemExit("ERROR: GH_TOKEN or GH_DISPATCH_TOKEN is required.")
     verifier_ref = (args.verifier_ref or "").strip().lower() or _detect_pinned_verifier_ref()
+    use_screen_runs = bool(args.use_screen_runs or dispatch_token != token)
 
     try:
         summary = sweep_open_prs(
@@ -490,6 +557,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_dispatches=args.max_dispatches,
             max_retries=args.max_retries,
             current_verifier_ref=verifier_ref,
+            use_screen_workflow_runs=use_screen_runs,
         )
     except Exception as exc:
         print(json.dumps({"ok": False, "error": _redact(str(exc), (token, dispatch_token))}, indent=2, sort_keys=True))

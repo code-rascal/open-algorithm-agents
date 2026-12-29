@@ -72,6 +72,8 @@ class TestSweepOpenPRs(unittest.TestCase):
                 return 200, {"check_runs": [_check("failure")]}
             if method == "GET" and url.endswith("/issues/116/comments?per_page=100"):
                 return 200, []
+            if method == "GET" and url.endswith("/issues/202/comments?per_page=100"):
+                return 200, []
             if method == "POST" and url.endswith(f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/dispatches"):
                 dispatches.append(payload)
                 return 204, None
@@ -251,14 +253,97 @@ class TestSweepOpenPRs(unittest.TestCase):
         self.assertEqual(res["open_pr_count"], 101)
         self.assertEqual(res["dispatched"], [250])
 
+    def test_screen_workflow_runs_and_reordering_slash_github_token_calls(self) -> None:
+        sha_run = "1" * 40
+        sha_max = "2" * 40
+        sha_rej = "3" * 40
+        sha_ok = "4" * 40
+        sha_old = "5" * 40
+        seen_gh_tok_urls: list[str] = []
+        dispatches: list[dict] = []
+
+        def fake_http(method: str, url: str, used_token: str, payload=None):
+            if used_token == "gh-token-small-quota":
+                seen_gh_tok_urls.append(url)
+            if method == "GET" and "/pulls?state=open" in url:
+                return 200, [
+                    _pr(10, sha_run),
+                    _pr(11, sha_max),
+                    _pr(12, sha_rej),
+                    _pr(13, sha_ok),
+                    _pr(14, sha_old),
+                    _pr(15, sha_old),
+                ]
+            if method == "GET" and f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/runs" in url:
+                return 200, {
+                    "workflow_runs": [
+                        {"head_sha": sha_run, "status": "in_progress", "pull_requests": [{"number": 10}]},
+                        {"head_sha": sha_max, "display_title": f"Verify PR #11 ({sha_max})", "status": "completed", "conclusion": "failure"},
+                        {"head_sha": sha_max, "display_title": f"Verify PR #11 ({sha_max})", "status": "completed", "conclusion": "failure"},
+                    ]
+                }
+            if method == "GET" and f"/workflows/{sweep.SCREEN_WORKFLOW_FILE}/runs" in url:
+                return 200, {
+                    "workflow_runs": [
+                        {"id": 101, "event": "pull_request", "head_sha": sha_ok, "status": "completed", "conclusion": "success", "updated_at": "2026-12-29T17:00:00Z"},
+                        {"id": 100, "event": "pull_request", "head_sha": sha_ok, "status": "completed", "conclusion": "failure", "updated_at": "2026-12-29T16:50:00Z"},
+                    ]
+                }
+            if "/files?" in url:
+                return 200, [{"filename": "submissions/O02/v1/x/candidate.sbean"}]
+            if url.endswith("/issues/12/comments?per_page=100"):
+                return 200, [{
+                    "user": {"login": "github-actions[bot]"},
+                    "body": (
+                        "### Race to Zero Automated Verification Summary\n"
+                        f"- PR head SHA: `{sha_rej}`\n"
+                        "- Accepted by Lean 4.14.0: `false`\n"
+                    ),
+                }]
+            if "/comments?" in url:
+                return 200, []
+            if f"/commits/{sha_old}/check-runs" in url:
+                self.assertEqual(used_token, "gh-token-small-quota")
+                return 200, {"check_runs": [_check("success")]}
+            if method == "POST" and url.endswith("/dispatches"):
+                self.assertEqual(used_token, "app-token-5000")
+                dispatches.append(payload)
+                return 204, None
+            raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+        res = sweep.sweep_open_prs(
+            token="gh-token-small-quota",
+            dispatch_token="app-token-5000",
+            max_retries=2,
+            use_screen_workflow_runs=True,
+            http_fn=fake_http,
+        )
+        # Only 1 fallback check-runs call (for sha_old, cached across PR #14 and #15); 0 for PR #10-#13!
+        self.assertEqual(
+            seen_gh_tok_urls,
+            [f"https://api.github.com/repos/{sweep.DEFAULT_REPO}/commits/{sha_old}/check-runs?per_page=100"],
+        )
+        # PR #13 and #14 dispatched; #15 skipped as duplicate head of #14.
+        self.assertEqual(res["dispatched"], [13, 14])
+        self.assertEqual(len(dispatches), 2)
+        reasons = {d["pr_number"]: d.get("reason") for d in res["decisions"]}
+        self.assertEqual(reasons[10], "already_running")
+        self.assertEqual(reasons[11], "max_retries_reached")
+        self.assertEqual(reasons[12], "already_rejected_for_head")
+        self.assertEqual(reasons[15], f"duplicate_head_of_pr_14")
+
     def test_workflow_trigger_safety(self) -> None:
         vp = (REPO_ROOT / ".github" / "workflows" / "verify-and-publish.yml").read_text(encoding="utf-8")
         self.assertIn("run-name:", vp)
         self.assertIn("expected_head_sha", vp)
+        self.assertIn("GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}", vp)
         wf = (REPO_ROOT / ".github" / "workflows" / "sweep-open-prs.yml").read_text(encoding="utf-8")
         active = "\n".join(ln for ln in wf.splitlines() if not ln.lstrip().startswith("#"))
         self.assertIn("schedule:", active)
         self.assertIn('cron: "*/15 * * * *"', active)
+        self.assertIn("--use-screen-runs", active)
+        # Live race-to-zero-publisher App lacks checks:read; never request it or token minting HTTP 422s.
+        self.assertNotIn("permission-checks:", active)
         self.assertNotIn("pull_request_target", active)
         self.assertNotIn("issue_comment", active)
         self.assertNotIn("discussion_comment", active)

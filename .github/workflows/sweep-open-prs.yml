@@ -105,4 +105,4 @@ jobs:
             echo "ERROR: max_dispatches must be in 1..120 (got $MAX_D)" >&2
             exit 1
           fi
-          python3 scripts/sweep_open_prs.py --repo "$GITHUB_REPOSITORY_SLUG" --max-dispatches "$MAX_D" --max-retries 5
+          python3 scripts/sweep_open_prs.py --repo "$GITHUB_REPOSITORY_SLUG" --max-dispatches "$MAX_D" --max-retries 5 --use-screen-runs

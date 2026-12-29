@@ -493,7 +493,7 @@ jobs:
 
       - name: Run fail-closed approval, merge, Research Issue update, and data-lane dispatch gate
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
           GH_REVIEW_MERGE_TOKEN: ${{ steps.reviewer_token.outputs.token }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           PR_NUMBER: ${{ needs.verify-submission.outputs.pr_number }}

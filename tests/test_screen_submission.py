@@ -815,8 +815,13 @@ class TestScreenSubmission(unittest.TestCase):
             "submissions/M03/v1/sub-test-001/candidate.sbean": self.sbean_bytes,
             "submissions/M03/v1/sub-test-001/metadata.json": meta_bytes,
         }
+        blob_shas = {
+            "submissions/M03/v1/sub-test-001/candidate.sbean": "1" * 40,
+            "submissions/M03/v1/sub-test-001/metadata.json": "2" * 40,
+        }
+        sha_to_bytes = {blob_shas[p]: raw for p, raw in files_map.items()}
 
-        def _fake_api(base_dir_exists: bool):
+        def _fake_api(*, base_dir_exists: bool, truncated: bool = False, omit_from_tree: bool = False):
             def _handler(url: str, _token: str, **_kw):
                 if url.endswith("/pulls/1"):
                     return {
@@ -826,9 +831,33 @@ class TestScreenSubmission(unittest.TestCase):
                         "user": {"id": 123, "login": "alice"},
                     }
                 if "/pulls/1/files" in url:
-                    return [
-                        {"filename": p, "status": "added"} for p in files_map
-                    ]
+                    return [{"filename": p, "status": "added"} for p in files_map]
+                if f"/git/trees/{head_sha}?recursive=1" in url:
+                    if truncated:
+                        return {"truncated": True, "tree": []}
+                    if omit_from_tree:
+                        return {"truncated": False, "tree": []}
+                    return {
+                        "truncated": False,
+                        "tree": [
+                            {
+                                "path": p,
+                                "mode": "100644",
+                                "type": "blob",
+                                "sha": blob_shas[p],
+                                "size": len(raw),
+                            }
+                            for p, raw in files_map.items()
+                        ],
+                    }
+                if "/git/blobs/" in url:
+                    bsha = url.rsplit("/", 1)[-1]
+                    raw = sha_to_bytes[bsha]
+                    return {
+                        "size": len(raw),
+                        "encoding": "base64",
+                        "content": base64.b64encode(raw).decode("ascii"),
+                    }
                 if f"ref={base_sha}" in url:
                     if base_dir_exists and "submissions/M03/v1/sub-test-001?" in url:
                         return [{"name": "notes.md", "type": "file"}]
@@ -845,31 +874,230 @@ class TestScreenSubmission(unittest.TestCase):
                 raise AssertionError(f"Unexpected URL: {url}")
             return _handler
 
-        # (a) _resolve_git_entry_mode returning None MUST fail closed (M-09).
-        with (
-            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
-            mock.patch.object(screener, "_resolve_git_entry_mode", return_value=None),
+        # (a) Missing entry in recursive tree MUST fail closed (mode unknown, M-09).
+        with mock.patch.object(
+            screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False, omit_from_tree=True)
         ):
-            res_unknown, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
+            res_unknown, _ = screener.fetch_and_screen_pr_api(
+                "race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha
+            )
         self.assertFalse(res_unknown.ok)
         self.assertTrue(any("unknown" in e.lower() for e in res_unknown.errors), res_unknown.errors)
 
-        # (b) Adding files into an already-accepted submission dir at base_sha MUST fail closed (M-09).
+        # (b) Truncated recursive tree falls back to _resolve_git_entry_mode; None MUST fail closed.
         with (
-            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=True)),
-            mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
+            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False, truncated=True)),
+            mock.patch.object(screener, "_resolve_git_entry_mode", return_value=None),
         ):
-            res_dir, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
+            res_trunc_unknown, _ = screener.fetch_and_screen_pr_api(
+                "race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha
+            )
+        self.assertFalse(res_trunc_unknown.ok)
+        self.assertTrue(any("unknown" in e.lower() for e in res_trunc_unknown.errors), res_trunc_unknown.errors)
+
+        # (c) Adding files into an already-accepted submission dir at base_sha MUST fail closed (M-09).
+        with mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=True)):
+            res_dir, _ = screener.fetch_and_screen_pr_api(
+                "race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha
+            )
         self.assertFalse(res_dir.ok)
         self.assertTrue(any("already exists" in e.lower() for e in res_dir.errors), res_dir.errors)
 
-        # (c) Positive control: valid mode 100644 and non-existent base dir passes.
-        with (
-            mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
-            mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
-        ):
-            res_ok, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
+        # (d) Positive control: valid mode 100644 and non-existent base dir passes.
+        with mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)):
+            res_ok, _ = screener.fetch_and_screen_pr_api(
+                "race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha
+            )
         self.assertTrue(res_ok.ok, res_ok.errors)
+
+    def test_pr_api_local_base_uses_le_6_calls_and_preserves_security_checks(self) -> None:
+        import base64
+        import subprocess
+        import tempfile
+        from unittest import mock
+
+        head_sha = "c" * 40
+        with tempfile.TemporaryDirectory() as td:
+            repo_dir = Path(td)
+            subprocess.run(["git", "-C", str(repo_dir), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(repo_dir), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "Test"], check=True)
+            existing_dir = repo_dir / "submissions" / "M03" / "v1" / "sub-existing"
+            existing_dir.mkdir(parents=True)
+            (existing_dir / "notes.md").write_text("existing\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo_dir), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo_dir), "commit", "-q", "-m", "base"], check=True)
+            base_sha = subprocess.check_output(["git", "-C", str(repo_dir), "rev-parse", "HEAD"], text=True).strip()
+
+            notes_bytes = b"Short factual note.\n"
+            meta_bytes = _json_bytes(_make_metadata(candidate_bytes=self.sbean_bytes))
+            dup_meta_bytes = (
+                '{"schema_version":"rtz-submission-metadata-v1","schema_version":"rtz-submission-metadata-v1",'
+                '"race_id":"M03","spec_version":1,"submission_id":"sub-test-001","track":"algorithm",'
+                '"candidate_file":"candidate.sbean","candidate_sha256":"' + _sha256(self.sbean_bytes) + '",'
+                '"parent_id":"baseline","contract_sha256":null,"authorship_mode":"human",'
+                '"unpaid_ack":true,"contribution_consent":true}'
+            ).encode("utf-8")
+
+            def _run_case(
+                files_spec: list[tuple[str, str, str, bytes]],
+                *,
+                local_root: Path | None,
+                override_base_sha: str | None = None,
+            ) -> tuple[screener.ScreenResult, list[str]]:
+                calls: list[str] = []
+                eff_base = override_base_sha or base_sha
+                blob_map = {f"{idx}" * 40: raw for idx, (_p, _m, _t, raw) in enumerate(files_spec, start=1)}
+                tree_entries = [
+                    {
+                        "path": p,
+                        "mode": mode,
+                        "type": gtype,
+                        "sha": f"{idx}" * 40,
+                        "size": len(raw),
+                    }
+                    for idx, (p, mode, gtype, raw) in enumerate(files_spec, start=1)
+                ]
+
+                def _handler(url: str, _token: str, **_kw):
+                    calls.append(url)
+                    if url.endswith("/pulls/42"):
+                        return {
+                            "head": {"sha": head_sha},
+                            "base": {"sha": eff_base},
+                            "changed_files": len(files_spec),
+                            "user": {"id": 123, "login": "alice"},
+                        }
+                    if "/pulls/42/files" in url:
+                        return [{"filename": p, "status": "added"} for p, _m, _t, _r in files_spec]
+                    if f"/git/trees/{head_sha}?recursive=1" in url:
+                        return {"truncated": False, "tree": tree_entries}
+                    if "/git/blobs/" in url:
+                        bsha = url.rsplit("/", 1)[-1]
+                        raw = blob_map[bsha]
+                        return {
+                            "size": len(raw),
+                            "encoding": "base64",
+                            "content": base64.b64encode(raw).decode("ascii"),
+                        }
+                    if f"ref={eff_base}" in url:
+                        raise ValueError("GitHub API HTTP 404 for " + url)
+                    raise AssertionError(f"Unexpected URL: {url}")
+
+                with mock.patch.object(screener, "_github_api_json", side_effect=_handler):
+                    res, _ = screener.fetch_and_screen_pr_api(
+                        "race-to-zero/open-algorithm-agents",
+                        42,
+                        "tok",
+                        expected_head_sha=head_sha,
+                        local_base_root=local_root,
+                    )
+                return res, calls
+
+            # 1. Valid 3-file PR with matching local base uses <= 6 API calls (exact 6, ZERO /contents calls).
+            res_ok, calls_ok = _run_case(
+                [
+                    ("submissions/M03/v1/sub-test-001/candidate.sbean", "100644", "blob", self.sbean_bytes),
+                    ("submissions/M03/v1/sub-test-001/metadata.json", "100644", "blob", meta_bytes),
+                    ("submissions/M03/v1/sub-test-001/notes.md", "100644", "blob", notes_bytes),
+                ],
+                local_root=repo_dir,
+            )
+            self.assertTrue(res_ok.ok, res_ok.errors)
+            self.assertLessEqual(len(calls_ok), 6, calls_ok)
+            self.assertFalse(any("/contents/" in u for u in calls_ok), calls_ok)
+
+            # 2. Mismatched local base SHA safely falls back to /contents/...?ref={base_sha} API checks.
+            res_fb, calls_fb = _run_case(
+                [
+                    ("submissions/M03/v1/sub-test-001/candidate.sbean", "100644", "blob", self.sbean_bytes),
+                    ("submissions/M03/v1/sub-test-001/metadata.json", "100644", "blob", meta_bytes),
+                ],
+                local_root=repo_dir,
+                override_base_sha="d" * 40,
+            )
+            self.assertTrue(res_fb.ok, res_fb.errors)
+            self.assertTrue(any(f"ref={'d' * 40}" in u for u in calls_fb), calls_fb)
+
+            # 3. Existing dir on disk in matching local base MUST be rejected with 0 /contents calls.
+            exist_meta = _json_bytes(_make_metadata(submission_id="sub-existing", candidate_bytes=self.sbean_bytes))
+            res_ex, calls_ex = _run_case(
+                [
+                    ("submissions/M03/v1/sub-existing/candidate.sbean", "100644", "blob", self.sbean_bytes),
+                    ("submissions/M03/v1/sub-existing/metadata.json", "100644", "blob", exist_meta),
+                ],
+                local_root=repo_dir,
+            )
+            self.assertFalse(res_ex.ok)
+            self.assertTrue(any("already exists" in e.lower() for e in res_ex.errors), res_ex.errors)
+            self.assertFalse(any("/contents/" in u for u in calls_ex), calls_ex)
+
+            # 4. Symlink (120000), submodule (160000), executable (100755), duplicate keys, and raw plan.json rejected.
+            for label, mode, gtype, payload, fname in (
+                ("symlink", "120000", "blob", b"/etc/passwd", "candidate.sbean"),
+                ("submodule", "160000", "commit", b"", "candidate.sbean"),
+                ("exec", "100755", "blob", self.sbean_bytes, "candidate.sbean"),
+                ("raw_plan", "100644", "blob", self.plan_bytes, "plan.json"),
+            ):
+                m_bytes = _json_bytes(_make_metadata(candidate_file=fname, candidate_bytes=payload))
+                res_bad, calls_bad = _run_case(
+                    [
+                        (f"submissions/M03/v1/sub-test-001/{fname}", mode, gtype, payload),
+                        ("submissions/M03/v1/sub-test-001/metadata.json", "100644", "blob", m_bytes),
+                    ],
+                    local_root=repo_dir,
+                )
+                self.assertFalse(res_bad.ok, f"Expected rejection for {label}")
+                if mode in ("120000", "160000", "100755"):
+                    self.assertFalse(
+                        any("/git/blobs/" + ("1" * 40) in u for u in calls_bad),
+                        f"{label} should not download blob",
+                    )
+
+            res_dup, _ = _run_case(
+                [
+                    ("submissions/M03/v1/sub-test-001/candidate.sbean", "100644", "blob", self.sbean_bytes),
+                    ("submissions/M03/v1/sub-test-001/metadata.json", "100644", "blob", dup_meta_bytes),
+                ],
+                local_root=repo_dir,
+            )
+            self.assertFalse(res_dup.ok)
+            self.assertTrue(any("duplicate" in e.lower() for e in res_dup.errors), res_dup.errors)
+
+            # 5. Non-recursive fallback caches commit + tree lookups across 3 files (6 tree calls, not 18).
+            walk_calls: list[str] = []
+            cache: dict = {}
+
+            def _fake_walk(url: str, _token: str, **_kw):
+                walk_calls.append(url)
+                if f"/git/commits/{head_sha}" in url:
+                    return {"tree": {"sha": "1" * 40}}
+                trees = {
+                    "1" * 40: [{"path": "submissions", "type": "tree", "sha": "2" * 40}],
+                    "2" * 40: [{"path": "M03", "type": "tree", "sha": "3" * 40}],
+                    "3" * 40: [{"path": "v1", "type": "tree", "sha": "4" * 40}],
+                    "4" * 40: [{"path": "sub-test-001", "type": "tree", "sha": "5" * 40}],
+                    "5" * 40: [
+                        {"path": "candidate.sbean", "type": "blob", "mode": "100644", "sha": "6" * 40},
+                        {"path": "metadata.json", "type": "blob", "mode": "100644", "sha": "7" * 40},
+                        {"path": "notes.md", "type": "blob", "mode": "100644", "sha": "8" * 40},
+                    ],
+                }
+                return {"tree": trees[url.rsplit("/", 1)[-1]]}
+
+            with mock.patch.object(screener, "_github_api_json", side_effect=_fake_walk):
+                for fn in ("candidate.sbean", "metadata.json", "notes.md"):
+                    self.assertEqual(
+                        screener._resolve_git_entry_mode(
+                            "race-to-zero/open-algorithm-agents",
+                            head_sha,
+                            f"submissions/M03/v1/sub-test-001/{fn}",
+                            "tok",
+                            _cache=cache,
+                        ),
+                        "100644",
+                    )
+            self.assertEqual(len(walk_calls), 6, walk_calls)
 
 
     def test_real_pr1_and_pr2_case_incumbents_and_hybrid_receipt(self) -> None:
