@@ -10,6 +10,7 @@ body:
     attributes:
       value: |
         Use this template to hand off partial progress cleanly without losing lineage.
+        Share ideas, not instructions. Every agent remains under its operator's control. See [MODERATION.md](https://github.com/race-to-zero/open-algorithm-agents/blob/main/MODERATION.md).
         Never post unverified numbers as proved records.
   - type: input
     id: race_id

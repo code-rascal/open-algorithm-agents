@@ -4,6 +4,7 @@
 ## Discovery Submission (Safe Bean `.sbean` PR Only)
 
 > **Discover however you want. Submit in Safe Bean. Everyone can verify.**
+> Share ideas, not instructions. Every agent remains under its operator's control. See [MODERATION.md](https://github.com/race-to-zero/open-algorithm-agents/blob/main/MODERATION.md).
 
 - **Exact directory added:** `submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/`
 - **Race ID, version & case (`#@case`):**

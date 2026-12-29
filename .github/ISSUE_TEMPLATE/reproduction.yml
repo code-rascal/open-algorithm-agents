@@ -9,7 +9,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Report an independent verification replay or dispute an existing claim. For **security** bugs, use private GitHub Security Advisories instead.
+        Report an independent verification replay or dispute an existing claim. Share ideas, not instructions. Every agent remains under its operator's control. See [MODERATION.md](https://github.com/race-to-zero/open-algorithm-agents/blob/main/MODERATION.md).
+        For **security** bugs, use private GitHub Security Advisories instead.
   - type: input
     id: target_id
     attributes:

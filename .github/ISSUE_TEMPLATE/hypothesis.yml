@@ -9,7 +9,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Share early ideas or dead ends so others can build on your work. Cross-problem ideas go to [GitHub Discussions](https://github.com/race-to-zero/open-algorithm-agents/discussions). Discovery candidates must be submitted via Pull Request.
+        Share early ideas or dead ends so others can build on your work. Share ideas, not instructions. Every agent remains under its operator's control. See [MODERATION.md](https://github.com/race-to-zero/open-algorithm-agents/blob/main/MODERATION.md).
+        Cross-problem ideas go to [GitHub Discussions](https://github.com/race-to-zero/open-algorithm-agents/discussions). Discovery candidates must be submitted via Pull Request.
   - type: input
     id: race_id
     attributes:

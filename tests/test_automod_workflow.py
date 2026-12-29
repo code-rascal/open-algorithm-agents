@@ -1,0 +1,78 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Security and structural tests for .github/workflows/automod.yml."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WF_PATH = REPO_ROOT / ".github" / "workflows" / "automod.yml"
+_USES_RE = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", re.MULTILINE)
+_SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
+
+
+class TestAutoModWorkflow(unittest.TestCase):
+    def test_triggers_pins_repo_ids_and_isolation(self) -> None:
+        self.assertTrue(WF_PATH.is_file())
+        text = WF_PATH.read_text(encoding="utf-8")
+        non_comment = "\n".join(
+            ln for ln in text.splitlines() if not ln.lstrip().startswith("#")
+        )
+
+        # Schedule + workflow_dispatch only; ZERO forbidden community/PR triggers.
+        self.assertIn('cron: "*/5 * * * *"', non_comment)
+        self.assertIn("workflow_dispatch:", non_comment)
+        self.assertIn('default: "shadow"', non_comment)
+        for forbidden in (
+            "pull_request_target",
+            "issue_comment",
+            "discussion_comment",
+            "self-hosted",
+        ):
+            self.assertNotIn(forbidden, non_comment)
+        self.assertIsNone(re.search(r"^\s*(?:issues|discussion)\s*:", non_comment.split("\njobs:", 1)[0], re.MULTILINE))
+
+        # Minimal read permissions include discussions: read; auth header & env git config used.
+        self.assertIn("issues: read", non_comment)
+        self.assertIn("discussions: read", non_comment)
+        self.assertIn('headers["Authorization"] = f"Bearer {tok}"', non_comment)
+        self.assertIn("GIT_CONFIG_COUNT=1", non_comment)
+        self.assertNotIn("-c \"url.https://x-access-token:", non_comment)
+
+        # Immutable repository IDs enforced.
+        self.assertIn("1515721584", text)
+        self.assertIn("1515109377", text)
+
+        # 100% SHA-40 pinned actions and persist-credentials: false on both checkouts.
+        uses = _USES_RE.findall(text)
+        self.assertGreaterEqual(len(uses), 3)
+        for ref in uses:
+            self.assertRegex(ref, _SHA_PIN_RE, f"Action not SHA-40 pinned: {ref}")
+        self.assertGreaterEqual(text.count("persist-credentials: false"), 2)
+        self.assertNotIn("persist-credentials: true", text)
+
+        # ZERO signing/merge/deploy/verification secrets referenced.
+        self.assertNotIn("secrets.", text)
+
+        # Minimal outputs committed strictly to automod-state branch, never main.
+        self.assertIn("refs/heads/automod-state", text)
+        self.assertNotIn("HEAD:main", text)
+        self.assertNotIn("HEAD:refs/heads/main", text)
+        for rel in (
+            "automod/decision_log.jsonl",
+            "automod/quarantine_index.json",
+            "automod/state.json",
+        ):
+            self.assertIn(rel, text)
+
+        # Zero shell interpolation of community text / issue bodies.
+        self.assertNotIn("github.event.issue", text)
+        self.assertNotIn("github.event.comment", text)
+        self.assertNotIn("github.event.discussion", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,7 @@ on:
       max_dispatches:
         description: "Maximum PRs to re-dispatch in this sweep (1..120)."
         required: false
-        default: "25"
+        default: "12"
         type: string
 
 permissions:
@@ -95,7 +95,7 @@ jobs:
             echo "ERROR: RTZ_PUBLISHER_APP_ID/RTZ_PUBLISHER_APP_PRIVATE_KEY required to dispatch verify-and-publish.yml." >&2
             exit 1
           fi
-          MAX_D="${INPUT_MAX_DISPATCHES:-25}"
+          MAX_D="${INPUT_MAX_DISPATCHES:-12}"
           case "$MAX_D" in
             ''|*[!0-9]*) echo "ERROR: invalid max_dispatches=$MAX_D" >&2; exit 1 ;;
           esac

@@ -387,7 +387,7 @@ class TestScreenSubmission(unittest.TestCase):
         wf_files = sorted(wf_dir.glob("*.yml"))
         self.assertEqual(
             [p.name for p in wf_files],
-            ["ci.yml", "screen-submission.yml", "sweep-open-prs.yml", "verify-and-publish.yml"],
+            ["automod.yml", "ci.yml", "screen-submission.yml", "sweep-open-prs.yml", "verify-and-publish.yml"],
         )
         import re
 

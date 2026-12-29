@@ -40,7 +40,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "7d2e7f1bd65ad177ff8d0a6a7a5d8083fdc6c8e2"
+        default: "fd806f8e844a5c14acbae631097242619cf82ebc"
         type: string
 
 permissions:
@@ -160,7 +160,7 @@ jobs:
                   )
               )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "7d2e7f1bd65ad177ff8d0a6a7a5d8083fdc6c8e2"
+              vref = "fd806f8e844a5c14acbae631097242619cf82ebc"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
@@ -192,7 +192,10 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ steps.resolve.outputs.expected_head_sha }}
         run: |
           set -euo pipefail
-          python3 submissions-main/scripts/screen_submission.py --mode pr-api > "$RUNNER_TEMP/screen-report.json"
+          if ! python3 submissions-main/scripts/screen_submission.py --mode pr-api > "$RUNNER_TEMP/screen-report.json"; then
+            cat "$RUNNER_TEMP/screen-report.json" >&2
+            exit 1
+          fi
           python3 submissions-main/scripts/run_pr_verification.py download-pr \
             --repo "$GITHUB_REPOSITORY" \
             --head-sha "$EXPECTED_HEAD_SHA" \

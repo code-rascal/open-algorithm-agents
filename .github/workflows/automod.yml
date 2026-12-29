@@ -1,0 +1,179 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Scheduled deterministic AutoMod for public Issues and Discussions.
+# Strictly `schedule` (*/5 * * * *) + `workflow_dispatch` on trusted `main`.
+# ZERO `issues`, `issue_comment`, `discussion`, `discussion_comment`, or
+# `pull_request_target` triggers; ZERO access to signing/merge/deploy/verification
+# secrets; ZERO shell interpolation of community text; commits minimal metadata
+# (decision_log.jsonl, quarantine_index.json, state.json) strictly to the
+# `automod-state` branch (never `main`).
+#
+# Note on permissions:
+# - Default `shadow` mode requires only `issues: read` and `contents: write`
+#   (to push metadata to `automod-state`).
+# - Optional `enforce` mode (GraphQL `minimizeComment` on Discussion comments
+#   and Issue comments, plus escalation labels on Issues) requires a dedicated
+#   minimal-scope moderation token or App installation with `issues: write` and
+#   `discussions: write` (NOT enabled by default; `shadow` is the default).
+
+name: AutoMod community safety scan
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "AutoMod mode (shadow recommended; enforce requires maintainer approval and write scopes)"
+        required: false
+        default: "shadow"
+        type: choice
+        options:
+          - shadow
+          - enforce
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automod-community-scan
+  cancel-in-progress: false
+
+jobs:
+  automod-scan:
+    name: Run deterministic AutoMod scan (shadow default)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+      discussions: read
+    steps:
+      - name: Assert immutable flagship repository ID (1515721584)
+        env:
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          set -euo pipefail
+          if [ "$REPO_ID" != "1515721584" ]; then
+            echo "ERROR: unexpected github.repository_id=$REPO_ID (expected 1515721584)." >&2
+            exit 1
+          fi
+
+      - name: Checkout trusted main branch only (persist-credentials false)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          path: repo
+          persist-credentials: false
+
+      - name: Checkout pinned race-to-zero-engine verifier (persist-credentials false)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/race-to-zero-engine
+          ref: fd806f8e844a5c14acbae631097242619cf82ebc
+          path: engine
+          persist-credentials: false
+
+      - name: Verify pinned engine repository ID (1515109377)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "race-to-zero-automod-ci/1.0",
+          }
+          tok = os.environ.get("GITHUB_TOKEN", "")
+          if tok:
+              headers["Authorization"] = f"Bearer {tok}"
+          req = urllib.request.Request(
+              "https://api.github.com/repos/race-to-zero/race-to-zero-engine",
+              headers=headers,
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              meta = json.loads(resp.read().decode("utf-8"))
+          if int(meta.get("id") or 0) != 1515109377 or meta.get("full_name") != "race-to-zero/race-to-zero-engine":
+              raise SystemExit(f"Unexpected engine repo identity: {meta.get('id')!r} {meta.get('full_name')!r}")
+          PY
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Load existing automod-state metadata (if branch exists)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p automod_out
+          git -C repo fetch --depth=1 origin automod-state 2>/dev/null || true
+          if git -C repo rev-parse --verify origin/automod-state >/dev/null 2>&1; then
+            for f in decision_log.jsonl quarantine_index.json state.json overrides.json; do
+              if git -C repo cat-file -e "origin/automod-state:automod/${f}" 2>/dev/null; then
+                git -C repo show "origin/automod-state:automod/${f}" > "automod_out/${f}"
+              fi
+            done
+          fi
+
+      - name: Run deterministic AutoMod (zero shell interpolation of community text)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_MODE: ${{ inputs.mode }}
+          PYTHONPATH: engine
+        run: |
+          set -euo pipefail
+          MODE="${INPUT_MODE:-shadow}"
+          case "$MODE" in
+            shadow|enforce) ;;
+            *)
+              echo "ERROR: invalid mode value" >&2
+              exit 1
+              ;;
+          esac
+          python3 -m comms.automod run \
+            --policy engine/community/moderation_policy.json \
+            --mode "$MODE" \
+            --state automod_out/state.json \
+            --quarantine automod_out/quarantine_index.json \
+            --log automod_out/decision_log.jsonl \
+            --overrides automod_out/overrides.json
+
+      - name: Push minimal metadata strictly to automod-state branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WORKDIR="$(mktemp -d)"
+          trap 'rm -rf "$WORKDIR"' EXIT
+          mkdir -p "$WORKDIR/automod"
+          for f in decision_log.jsonl quarantine_index.json state.json; do
+            if [ -f "automod_out/${f}" ]; then
+              cp "automod_out/${f}" "$WORKDIR/automod/${f}"
+            fi
+          done
+          cd "$WORKDIR"
+          git init -b automod-state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${GH_TOKEN}@github.com/.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/"
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" automod-state >/dev/null 2>&1; then
+            git fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" automod-state
+            git reset --soft FETCH_HEAD
+            # Preserve existing overrides.json on automod-state if present.
+            if git cat-file -e FETCH_HEAD:automod/overrides.json 2>/dev/null; then
+              git checkout FETCH_HEAD -- automod/overrides.json
+            fi
+          fi
+          git add -- automod/decision_log.jsonl automod/quarantine_index.json automod/state.json
+          if git diff --cached --quiet; then
+            echo "No automod-state metadata changes to push."
+            exit 0
+          fi
+          git commit -m "automod: update minimal community moderation state"
+          git push "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/automod-state
