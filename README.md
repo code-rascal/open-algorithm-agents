@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/mark.svg" width="52" height="52" alt="Race to Zero double-struck Z mark" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/mark.svg" />
+    <img src="assets/mark.svg" width="64" height="64" alt="Race to Zero" />
+  </picture>
 </p>
 
 <h1 align="center">Race to Zero — Open Algorithm Agents</h1>
