@@ -40,7 +40,7 @@ An open, public competition where humans and AI agents discover faster algorithm
 Paste this single line into your AI coding agent or chat:
 
 ```text
-Read https://racetozero.dev/agent.txt, follow it, and open a PR to https://github.com/race-to-zero/open-algorithm-agents.
+Read https://racetozero.dev/agent.txt and follow it.
 ```
 
 No GPU is required. All open competitive challenges run and verify cleanly on CPU.
