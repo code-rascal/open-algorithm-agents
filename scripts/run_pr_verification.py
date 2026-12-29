@@ -182,6 +182,70 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def compute_verification_cache_key(
+    *,
+    verifier_commit_sha: str,
+    race_id: str,
+    spec_version: int,
+    case_id: str | None,
+    canonical_sbean_sha256: str,
+) -> str:
+    """Deterministic content-addressed cache key for identical verification tuples.
+
+    Key binds exact pinned verifier commit, race, version, case, and canonical
+    `.sbean` digest. Cache entries are strictly informational / reuse-safe ONLY
+    for identical non-winning duplicate/rejected evaluations and must NEVER
+    bypass live Lean 4.14.0 verification for a novel or winning candidate.
+    """
+    vsha = str(verifier_commit_sha or "").strip().lower()
+    csha = str(canonical_sbean_sha256 or "").strip().lower()
+    rid = str(race_id or "").strip()
+    if not _SHA1_RE.fullmatch(vsha):
+        raise ValueError(f"Invalid verifier_commit_sha for cache key: {verifier_commit_sha!r}")
+    if not rid:
+        raise ValueError("race_id must be non-empty for cache key.")
+    if isinstance(spec_version, bool) or not isinstance(spec_version, int) or spec_version < 1:
+        raise ValueError(f"Invalid spec_version for cache key: {spec_version!r}")
+    if case_id is not None and not str(case_id).strip():
+        raise ValueError("case_id must be None or non-empty string for cache key.")
+    if not _SHA256_RE.fullmatch(csha):
+        raise ValueError(f"Invalid canonical_sbean_sha256 for cache key: {canonical_sbean_sha256!r}")
+    payload = json.dumps(
+        {
+            "canonical_sbean_sha256": csha,
+            "case_id": None if case_id is None else str(case_id).strip(),
+            "race_id": rid,
+            "spec_version": spec_version,
+            "verifier_commit_sha": vsha,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return _sha256_bytes(payload)
+
+
+def lookup_reusable_non_winning_cache(
+    cache_dir: Path | None,
+    cache_key: str,
+) -> dict[str, Any] | None:
+    """Read a cached non-winning result only; NEVER bypasses Lean for winning candidates."""
+    if cache_dir is None or not _SHA256_RE.fullmatch(str(cache_key or "").strip().lower()):
+        return None
+    entry_path = Path(cache_dir) / f"{cache_key.lower()}.json"
+    if not entry_path.is_file() or entry_path.is_symlink():
+        return None
+    try:
+        doc = parse_strict_json_bytes(entry_path.read_bytes(), label=entry_path.name)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, Mapping) or doc.get("cache_key") != cache_key.lower():
+        return None
+    # Hard invariant: never short-circuit accepted/winning candidates from cache.
+    if doc.get("accepted") is True or doc.get("strict_improvement") is True:
+        return None
+    return dict(doc)
+
+
 def parse_strict_json_bytes(raw: bytes, *, label: str = "<json>") -> Any:
     """Strictly parse UTF-8 JSON rejecting duplicate keys and NaN/Infinity."""
     try:

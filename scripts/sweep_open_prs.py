@@ -178,6 +178,45 @@ def _verify_run_active(runs: Sequence[Mapping[str, Any]]) -> bool:
     )
 
 
+def _classify_and_prioritize_decision(
+    *,
+    pr_number: int,
+    head_sha: str,
+    meta: Mapping[str, Any] | None,
+    live_incumbents: Mapping[tuple[str, int, str | None], int] | None,
+    seen_candidates: dict[tuple[str, int, str | None, str], int],
+    seen_heads: dict[str, int],
+) -> tuple[str | None, str | None, dict[str, Any]]:
+    """Classify duplicate or incumbent-superseded PRs without bypassing verification."""
+    extra: dict[str, Any] = {}
+    if meta and isinstance(meta, Mapping):
+        rid = str(meta.get("race_id") or "").strip()
+        sver_raw = meta.get("spec_version")
+        sver = sver_raw if isinstance(sver_raw, int) and not isinstance(sver_raw, bool) else None
+        cid_raw = meta.get("case_id")
+        cid = None if cid_raw is None else str(cid_raw).strip()
+        csha = str(meta.get("canonical_sbean_sha256") or "").strip().lower()
+        cost_raw = meta.get("claimed_cost")
+        cost = cost_raw if isinstance(cost_raw, int) and not isinstance(cost_raw, bool) else None
+        if rid and sver is not None and cost is not None and live_incumbents is not None:
+            inc = live_incumbents.get((rid, sver, cid))
+            if inc is not None and cost >= inc:
+                extra["live_incumbent_cost"] = inc
+                extra["claimed_cost"] = cost
+                return "superseded_by_live_incumbent", f"superseded_by_incumbent:{cost}>={inc}", extra
+        if rid and sver is not None and csha:
+            ckey = (rid, sver, cid, csha)
+            if ckey in seen_candidates:
+                extra["earlier_pr_number"] = seen_candidates[ckey]
+                return "duplicate_of_earlier_pr", f"duplicate_of_pr_{seen_candidates[ckey]}", extra
+            seen_candidates[ckey] = pr_number
+    if head_sha in seen_heads:
+        extra["earlier_pr_number"] = seen_heads[head_sha]
+        return "duplicate_of_earlier_pr", f"duplicate_head_of_pr_{seen_heads[head_sha]}", extra
+    seen_heads[head_sha] = pr_number
+    return None, None, extra
+
+
 def sweep_open_prs(
     *,
     repo: str = DEFAULT_REPO,
@@ -187,6 +226,8 @@ def sweep_open_prs(
     max_dispatches: int = 25,
     max_retries: int = 3,
     current_verifier_ref: str | None = None,
+    live_incumbents: Mapping[tuple[str, int, str | None], int] | None = None,
+    pr_metadata_fn: Callable[[Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
     http_fn: Callable[..., tuple[int, Any]] = _http_json,
 ) -> dict[str, Any]:
     if not _REPO_RE.fullmatch(repo):
@@ -233,23 +274,30 @@ def sweep_open_prs(
     decisions: list[dict[str, Any]] = []
     dispatched: list[int] = []
     warnings: list[str] = []
+    eligible_candidates: list[dict[str, Any]] = []
+    seen_candidates: dict[tuple[str, int, str | None, str], int] = {}
+    seen_heads: dict[str, int] = {}
 
-    for pr in open_prs:
-        if not isinstance(pr, Mapping):
-            continue
+    # Deterministic PR ordering: earliest PR number wins duplicate tie-breaking.
+    sorted_prs = sorted(
+        (pr for pr in open_prs if isinstance(pr, Mapping)),
+        key=lambda p: (int(p["number"]) if isinstance(p.get("number"), int) and not isinstance(p.get("number"), bool) else 10**9),
+    )
+
+    for pr in sorted_prs:
         pr_number = pr.get("number")
         if not isinstance(pr_number, int) or isinstance(pr_number, bool) or pr_number < 1:
             continue
         head_sha = str((pr.get("head") or {}).get("sha") or "").strip().lower()
         base_ref = str((pr.get("base") or {}).get("ref") or "")
         if pr.get("draft") is True:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "draft"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "draft"})
             continue
         if base_ref != "main":
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "base_not_main"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "base_not_main"})
             continue
         if not _SHA40_RE.fullmatch(head_sha):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "invalid_head_sha"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "invalid_head_sha"})
             continue
 
         _, pr_files = http_fn(
@@ -261,11 +309,11 @@ def sweep_open_prs(
             pr_files = []
         sub_only, path_reason = _is_submissions_only_files(pr_files)
         if not sub_only:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": path_reason})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": path_reason})
             continue
         # If GitHub truncated changed files at 100, skip safely instead of assuming data-only.
         if len(pr_files) >= 100:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "too_many_changed_files"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "too_many_changed_files"})
             continue
 
         _, checks_resp = http_fn(
@@ -275,12 +323,12 @@ def sweep_open_prs(
         )
         check_runs = checks_resp.get("check_runs", []) if isinstance(checks_resp, Mapping) else []
         if not _screen_check_passed(check_runs):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "screen_check_not_success"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "screen_check_not_success"})
             continue
 
         matched_runs = _matching_verify_runs(workflow_runs, pr_number=pr_number, head_sha=head_sha)
         if _verify_run_active(matched_runs):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "already_running"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "already_running"})
             continue
 
         _, comments = http_fn(
@@ -291,7 +339,7 @@ def sweep_open_prs(
         if not isinstance(comments, list):
             comments = []
         if _already_rejected_for_head(comments, head_sha, current_verifier_ref=verifier_ref):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "already_rejected_for_head"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "already_rejected_for_head"})
             continue
 
         # Count only attempts matching this exact head_sha (via commit head_sha or run-name display_title).
@@ -303,16 +351,63 @@ def sweep_open_prs(
         if len(head_attempts) >= max_retries:
             msg = f"PR #{pr_number} ({head_sha[:12]}) reached max retries ({len(head_attempts)}/{max_retries}); operator review needed."
             warnings.append(msg)
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "max_retries_reached", "attempts": len(head_attempts)})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "max_retries_reached", "attempts": len(head_attempts)})
             continue
 
+        meta = pr_metadata_fn(pr) if pr_metadata_fn is not None else None
+        cls_override, reason_override, extra = _classify_and_prioritize_decision(
+            pr_number=pr_number,
+            head_sha=head_sha,
+            meta=meta,
+            live_incumbents=live_incumbents,
+            seen_candidates=seen_candidates,
+            seen_heads=seen_heads,
+        )
+        if cls_override is not None:
+            decisions.append({
+                "pr_number": pr_number,
+                "head_sha": head_sha,
+                "action": "skip",
+                "classification": cls_override,
+                "reason": reason_override,
+                **extra,
+            })
+            continue
+
+        eligible_candidates.append({
+            "pr_number": pr_number,
+            "head_sha": head_sha,
+            "prior_attempts": len(head_attempts),
+        })
+
+    # Prioritise eligible non-superseded, non-duplicate PRs deterministically (fewest attempts, then earliest PR).
+    eligible_candidates.sort(key=lambda item: (int(item["prior_attempts"]), int(item["pr_number"])))
+    eligible_remaining = 0
+    for cand in eligible_candidates:
+        pr_number = int(cand["pr_number"])
+        head_sha = str(cand["head_sha"])
+        prior_attempts = int(cand["prior_attempts"])
         if len(dispatched) >= max_dispatches:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "max_dispatches_reached"})
+            eligible_remaining += 1
+            decisions.append({
+                "pr_number": pr_number,
+                "head_sha": head_sha,
+                "action": "skip",
+                "classification": "resource_limit",
+                "reason": "max_dispatches_reached",
+                "prior_attempts": prior_attempts,
+            })
             continue
 
         if dry_run:
             dispatched.append(pr_number)
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "would_dispatch", "prior_attempts": len(head_attempts)})
+            decisions.append({
+                "pr_number": pr_number,
+                "head_sha": head_sha,
+                "action": "would_dispatch",
+                "classification": "eligible_stalled",
+                "prior_attempts": prior_attempts,
+            })
             continue
 
         dispatch_inputs: dict[str, str] = {
@@ -333,7 +428,26 @@ def sweep_open_prs(
         if not (200 <= int(status) < 300):
             raise RuntimeError(f"Failed to dispatch {VERIFY_WORKFLOW_FILE} for PR #{pr_number}: HTTP {status}")
         dispatched.append(pr_number)
-        decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "dispatched", "prior_attempts": len(head_attempts), "http_status": int(status)})
+        decisions.append({
+            "pr_number": pr_number,
+            "head_sha": head_sha,
+            "action": "dispatched",
+            "classification": "eligible_stalled",
+            "prior_attempts": prior_attempts,
+            "http_status": int(status),
+        })
+
+    decisions.sort(key=lambda d: int(d["pr_number"]))
+    by_classification: dict[str, int] = {
+        "eligible_stalled": 0,
+        "superseded_by_live_incumbent": 0,
+        "duplicate_of_earlier_pr": 0,
+        "resource_limit": 0,
+        "invalid": 0,
+    }
+    for d in decisions:
+        ckey = str(d.get("classification") or "invalid")
+        by_classification[ckey] = by_classification.get(ckey, 0) + 1
 
     return {
         "repo": repo,
@@ -341,6 +455,12 @@ def sweep_open_prs(
         "open_pr_count": len(open_prs),
         "dispatched": dispatched,
         "dispatched_count": len(dispatched),
+        "queue_summary": {
+            "total_open": len(open_prs),
+            "by_classification": by_classification,
+            "dispatched_count": len(dispatched),
+            "eligible_remaining_count": eligible_remaining,
+        },
         "warnings": warnings,
         "decisions": decisions,
     }
