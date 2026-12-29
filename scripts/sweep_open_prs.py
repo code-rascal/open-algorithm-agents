@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 from typing import Any, Callable, Mapping, Sequence
 import urllib.error
@@ -35,8 +36,18 @@ import urllib.request
 DEFAULT_REPO = "race-to-zero/open-algorithm-agents"
 REQUIRED_SCREEN_CHECK = "Screen submission PR (read-only, no PR checkout)"
 VERIFY_WORKFLOW_FILE = "verify-and-publish.yml"
+DEFAULT_VERIFY_WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / VERIFY_WORKFLOW_FILE
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_VERIFIER_REF_DEFAULT_RE = re.compile(r'verifier_ref:[\s\S]{0,240}?default:\s*"([0-9a-f]{40})"')
+
+
+def _detect_pinned_verifier_ref(workflow_path: Path | None = DEFAULT_VERIFY_WORKFLOW_PATH) -> str | None:
+    if workflow_path is None or not workflow_path.is_file():
+        return None
+    text = workflow_path.read_text(encoding="utf-8")
+    m = _VERIFIER_REF_DEFAULT_RE.search(text)
+    return m.group(1).lower() if m else None
 
 
 def _redact(text: str, secrets: Sequence[str]) -> str:
@@ -103,8 +114,14 @@ def _screen_check_passed(check_runs: Sequence[Mapping[str, Any]]) -> bool:
 _TRUSTED_BOT_LOGINS = frozenset({"github-actions[bot]", "race-to-zero-publisher[bot]"})
 
 
-def _already_rejected_for_head(comments: Sequence[Mapping[str, Any]], head_sha: str) -> bool:
+def _already_rejected_for_head(
+    comments: Sequence[Mapping[str, Any]],
+    head_sha: str,
+    *,
+    current_verifier_ref: str | None = None,
+) -> bool:
     head_marker = f"- PR head SHA: `{head_sha}`"
+    verifier_marker = f"- Verifier commit: `{current_verifier_ref.lower()}`" if current_verifier_ref else None
     for comment in comments:
         user = comment.get("user") or {}
         login = str(user.get("login") or "").strip().lower() if isinstance(user, Mapping) else ""
@@ -115,9 +132,13 @@ def _already_rejected_for_head(comments: Sequence[Mapping[str, Any]], head_sha: 
             continue
         if head_marker not in body:
             continue
+        # Only treat a rejection as final if it was produced by the currently pinned verifier.
+        if verifier_marker is not None and verifier_marker not in body:
+            continue
+        body_low = body.lower()
         if (
-            "Accepted by Lean 4.14.0: `false`" in body
-            or "not merged (gate predicates not met)" in body
+            "accepted by lean 4.14.0: `false`" in body_low
+            or "not merged (gate predicates not met)" in body_low
         ):
             return True
     return False
@@ -163,31 +184,47 @@ def sweep_open_prs(
     token: str,
     dispatch_token: str | None = None,
     dry_run: bool = False,
-    max_dispatches: int = 10,
+    max_dispatches: int = 25,
     max_retries: int = 3,
+    current_verifier_ref: str | None = None,
     http_fn: Callable[..., tuple[int, Any]] = _http_json,
 ) -> dict[str, Any]:
     if not _REPO_RE.fullmatch(repo):
         raise ValueError(f"Invalid repo slug: {repo!r}")
     if max_dispatches < 0 or max_retries < 1:
         raise ValueError("Invalid max_dispatches/max_retries bounds.")
+    if current_verifier_ref is not None and not _SHA40_RE.fullmatch(current_verifier_ref.lower()):
+        raise ValueError(f"Invalid current_verifier_ref: {current_verifier_ref!r}")
+    verifier_ref = current_verifier_ref.lower() if current_verifier_ref else None
 
-    _, open_prs = http_fn(
-        "GET",
-        f"https://api.github.com/repos/{repo}/pulls?state=open&base=main&per_page=50",
-        token,
-    )
-    if not isinstance(open_prs, list):
-        raise RuntimeError("Unexpected GitHub pulls response.")
+    open_prs: list[Any] = []
+    for page in range(1, 6):
+        _, page_prs = http_fn(
+            "GET",
+            f"https://api.github.com/repos/{repo}/pulls?state=open&base=main&per_page=100&page={page}",
+            token,
+        )
+        if not isinstance(page_prs, list):
+            if page == 1:
+                raise RuntimeError("Unexpected GitHub pulls response.")
+            break
+        open_prs.extend(page_prs)
+        if len(page_prs) < 100:
+            break
 
-    _, wf_resp = http_fn(
-        "GET",
-        f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/runs?per_page=100",
-        token,
-    )
-    workflow_runs = wf_resp.get("workflow_runs", []) if isinstance(wf_resp, Mapping) else []
-    if not isinstance(workflow_runs, list):
-        workflow_runs = []
+    workflow_runs: list[Any] = []
+    for page in range(1, 3):
+        _, wf_resp = http_fn(
+            "GET",
+            f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/runs?per_page=100&page={page}",
+            token,
+        )
+        page_runs = wf_resp.get("workflow_runs", []) if isinstance(wf_resp, Mapping) else []
+        if not isinstance(page_runs, list):
+            break
+        workflow_runs.extend(page_runs)
+        if len(page_runs) < 100:
+            break
 
     decisions: list[dict[str, Any]] = []
     dispatched: list[int] = []
@@ -249,7 +286,7 @@ def sweep_open_prs(
         )
         if not isinstance(comments, list):
             comments = []
-        if _already_rejected_for_head(comments, head_sha):
+        if _already_rejected_for_head(comments, head_sha, current_verifier_ref=verifier_ref):
             decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "reason": "already_rejected_for_head"})
             continue
 
@@ -274,16 +311,19 @@ def sweep_open_prs(
             decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "would_dispatch", "prior_attempts": len(head_attempts)})
             continue
 
+        dispatch_inputs: dict[str, str] = {
+            "pr_number": str(pr_number),
+            "expected_head_sha": head_sha,
+        }
+        if verifier_ref:
+            dispatch_inputs["verifier_ref"] = verifier_ref
         status, _ = http_fn(
             "POST",
             f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/dispatches",
             dispatch_token or token,
             payload={
                 "ref": "main",
-                "inputs": {
-                    "pr_number": str(pr_number),
-                    "expected_head_sha": head_sha,
-                },
+                "inputs": dispatch_inputs,
             },
         )
         if not (200 <= int(status) < 300):
@@ -306,14 +346,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sweep stalled submission PRs and dispatch verify-and-publish.yml.")
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--max-dispatches", type=int, default=10)
+    parser.add_argument("--max-dispatches", type=int, default=25)
     parser.add_argument("--max-retries", type=int, default=3)
+    parser.add_argument("--verifier-ref", default=None)
     args = parser.parse_args(argv)
 
     token = os.environ.get("GH_TOKEN", "").strip()
     if not token:
         raise SystemExit("ERROR: GH_TOKEN is required.")
     dispatch_token = os.environ.get("GH_DISPATCH_TOKEN", "").strip() or token
+    verifier_ref = (args.verifier_ref or "").strip().lower() or _detect_pinned_verifier_ref()
 
     try:
         summary = sweep_open_prs(
@@ -323,6 +365,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dry_run=args.dry_run,
             max_dispatches=args.max_dispatches,
             max_retries=args.max_retries,
+            current_verifier_ref=verifier_ref,
         )
     except Exception as exc:
         print(json.dumps({"ok": False, "error": _redact(str(exc), (token, dispatch_token))}, indent=2, sort_keys=True))

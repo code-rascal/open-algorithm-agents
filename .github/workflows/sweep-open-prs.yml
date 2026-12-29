@@ -11,7 +11,13 @@ name: Sweep Stalled Submission PRs
 on:
   schedule:
     - cron: "*/15 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      max_dispatches:
+        description: "Maximum PRs to re-dispatch in this sweep (1..120)."
+        required: false
+        default: "25"
+        type: string
 
 permissions:
   contents: read
@@ -82,10 +88,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+          INPUT_MAX_DISPATCHES: ${{ inputs.max_dispatches }}
         run: |
           set -euo pipefail
           if [ "${{ steps.app_check.outputs.has_app }}" != "true" ]; then
             echo "ERROR: RTZ_PUBLISHER_APP_ID/RTZ_PUBLISHER_APP_PRIVATE_KEY required to dispatch verify-and-publish.yml." >&2
             exit 1
           fi
-          python3 scripts/sweep_open_prs.py --repo "$GITHUB_REPOSITORY_SLUG" --max-dispatches 10 --max-retries 3
+          MAX_D="${INPUT_MAX_DISPATCHES:-25}"
+          case "$MAX_D" in
+            ''|*[!0-9]*) echo "ERROR: invalid max_dispatches=$MAX_D" >&2; exit 1 ;;
+          esac
+          if [ "$MAX_D" -lt 1 ] || [ "$MAX_D" -gt 120 ]; then
+            echo "ERROR: max_dispatches must be in 1..120 (got $MAX_D)" >&2
+            exit 1
+          fi
+          python3 scripts/sweep_open_prs.py --repo "$GITHUB_REPOSITORY_SLUG" --max-dispatches "$MAX_D" --max-retries 5

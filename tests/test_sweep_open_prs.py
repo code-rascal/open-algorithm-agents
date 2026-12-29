@@ -179,6 +179,77 @@ class TestSweepOpenPRs(unittest.TestCase):
         self.assertEqual(res["decisions"][0]["reason"], "max_retries_reached")
         self.assertEqual(len(res["warnings"]), 1)
 
+    def test_re_dispatches_after_verifier_upgrade_and_skips_current_verifier_rejection(self) -> None:
+        old_v = "1" * 40
+        new_v = "2" * 40
+        dispatches: list[dict] = []
+
+        def fake_http(method: str, url: str, _token: str, payload=None):
+            if method == "GET" and "/pulls?state=open" in url:
+                return 200, [_pr(150, SHA_A), _pr(151, SHA_B)]
+            if method == "GET" and f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/runs" in url:
+                return 200, {"workflow_runs": []}
+            if "/files?" in url:
+                return 200, [{"filename": "submissions/A03/v1/x/candidate.sbean"}]
+            if "/check-runs?" in url:
+                return 200, {"check_runs": [_check("success")]}
+            if url.endswith("/issues/150/comments?per_page=100"):
+                return 200, [{
+                    "user": {"login": "github-actions[bot]"},
+                    "body": (
+                        "### Race to Zero Automated Verification Summary\n"
+                        f"- PR head SHA: `{SHA_A}`\n"
+                        f"- Verifier commit: `{old_v}`\n"
+                        "- Accepted by Lean 4.14.0: `False`\n"
+                    ),
+                }]
+            if url.endswith("/issues/151/comments?per_page=100"):
+                return 200, [{
+                    "user": {"login": "github-actions[bot]"},
+                    "body": (
+                        "### Race to Zero Automated Verification Summary\n"
+                        f"- PR head SHA: `{SHA_B}`\n"
+                        f"- Verifier commit: `{new_v}`\n"
+                        "- Accepted by Lean 4.14.0: `False`\n"
+                    ),
+                }]
+            if method == "POST" and url.endswith("/dispatches"):
+                dispatches.append(payload)
+                return 204, None
+            raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+        res = sweep.sweep_open_prs(token="tok-secret", current_verifier_ref=new_v, http_fn=fake_http)
+        self.assertEqual(res["dispatched"], [150])
+        self.assertEqual(
+            dispatches,
+            [{"ref": "main", "inputs": {"pr_number": "150", "expected_head_sha": SHA_A, "verifier_ref": new_v}}],
+        )
+        reasons = {d["pr_number"]: d.get("reason") for d in res["decisions"]}
+        self.assertEqual(reasons[151], "already_rejected_for_head")
+
+    def test_paginates_open_prs_across_multiple_pages(self) -> None:
+        def fake_http(method: str, url: str, _token: str, payload=None):
+            if method == "GET" and "&page=1" in url and "/pulls?" in url:
+                # 100 draft PRs on page 1 -> forces fetch of page 2.
+                return 200, [_pr(i, SHA_A, draft=True) for i in range(1, 101)]
+            if method == "GET" and "&page=2" in url and "/pulls?" in url:
+                return 200, [_pr(250, SHA_B)]
+            if method == "GET" and f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/runs" in url:
+                return 200, {"workflow_runs": []}
+            if url.endswith("/pulls/250/files?per_page=100"):
+                return 200, [{"filename": "submissions/C05/v1/x/candidate.sbean"}]
+            if f"/commits/{SHA_B}/check-runs" in url:
+                return 200, {"check_runs": [_check("success")]}
+            if url.endswith("/issues/250/comments?per_page=100"):
+                return 200, []
+            if method == "POST" and url.endswith("/dispatches"):
+                return 204, None
+            raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+        res = sweep.sweep_open_prs(token="tok-secret", http_fn=fake_http)
+        self.assertEqual(res["open_pr_count"], 101)
+        self.assertEqual(res["dispatched"], [250])
+
     def test_workflow_trigger_safety(self) -> None:
         vp = (REPO_ROOT / ".github" / "workflows" / "verify-and-publish.yml").read_text(encoding="utf-8")
         self.assertIn("run-name:", vp)
