@@ -332,6 +332,72 @@ class TestSweepOpenPRs(unittest.TestCase):
         self.assertEqual(reasons[12], "already_rejected_for_head")
         self.assertEqual(reasons[15], f"duplicate_head_of_pr_14")
 
+    def test_trusted_base_screen_and_fair_round_robin_and_pipeline_states(self) -> None:
+        sha_c = "c" * 40
+        sha_d = "d" * 40
+        sha_e = "e" * 40
+        sha_f = "f" * 40
+        dispatched_order: list[int] = []
+
+        def fake_pr(num: int, sha: str, author: str) -> dict:
+            return {
+                "number": num,
+                "draft": False,
+                "user": {"login": author},
+                "head": {"sha": sha},
+                "base": {"ref": "main"},
+            }
+
+        def fake_http(method: str, url: str, _token: str, payload=None):
+            if method == "GET" and "/pulls?state=open" in url:
+                return 200, [
+                    fake_pr(1, SHA_A, "Chokyotager"),
+                    fake_pr(2, SHA_B, "Chokyotager"),
+                    fake_pr(3, sha_c, "riatzukiza"),
+                    fake_pr(4, sha_d, "thy-xin"),
+                    fake_pr(5, sha_e, "alice"),
+                    fake_pr(6, sha_f, "bob"),
+                ]
+            if method == "GET" and f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/runs" in url:
+                return 200, {"workflow_runs": []}
+            if "/files?" in url:
+                return 200, [{"filename": "submissions/ML016/v1/x/candidate.sbean"}]
+            if "/comments?" in url:
+                return 200, []
+            if "/check-runs?" in url:
+                # Simulate GitHub fork action_required (no successful check-run).
+                return 200, {"check_runs": []}
+            if method == "POST" and url.endswith("/dispatches"):
+                dispatched_order.append(int(payload["inputs"]["pr_number"]))
+                return 204, None
+            raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+        import urllib.error
+
+        def fake_trusted_screen(_repo: str, pr_number: int, _head: str, _tok: str) -> tuple[bool, list[str]]:
+            if pr_number == 5:
+                return False, ["metadata.json: missing authorship_mode"]
+            if pr_number == 6:
+                raise urllib.error.HTTPError("https://api.github.com/test", 403, "rate limit", {}, None)
+            return True, []
+
+        res = sweep.sweep_open_prs(
+            token="gh-tok",
+            dispatch_token="app-tok",
+            trusted_base_screen=True,
+            trusted_screen_fn=fake_trusted_screen,
+            http_fn=fake_http,
+        )
+        # External contributors rotate round-robin ahead of founder (chokyotager): riatzukiza(3), thy-xin(4), chokyotager(1,2).
+        self.assertEqual(dispatched_order, [3, 4, 1, 2])
+        by_pr = {d["pr_number"]: d for d in res["decisions"]}
+        self.assertEqual(by_pr[3]["screen_source"], "trusted_base_api_screen")
+        self.assertEqual(by_pr[3]["pipeline_state"], "AWAITING_VERIFICATION")
+        self.assertEqual(by_pr[5]["pipeline_state"], "REJECTED")
+        self.assertEqual(by_pr[6]["pipeline_state"], "BLOCKED_INFRASTRUCTURE")
+        for d in res["decisions"]:
+            self.assertIn(d["pipeline_state"], sweep.PIPELINE_STATES)
+
     def test_workflow_trigger_safety(self) -> None:
         vp = (REPO_ROOT / ".github" / "workflows" / "verify-and-publish.yml").read_text(encoding="utf-8")
         self.assertIn("run-name:", vp)

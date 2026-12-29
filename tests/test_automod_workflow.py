@@ -86,14 +86,23 @@ class TestAutoModWorkflow(unittest.TestCase):
             re.MULTILINE,
         )
         m_vp = re.search(r'^\s*vref\s*=\s*"([0-9a-f]{40})"', verify_text, re.MULTILINE)
+        m_def = re.search(r'verifier_ref:[\s\S]{0,240}?default:\s*"([0-9a-f]{40})"', verify_text)
         self.assertIsNotNone(m_am, "automod.yml must pin a 40-char engine SHA")
         self.assertIsNotNone(m_vp, "verify-and-publish.yml must pin a 40-char engine SHA")
+        self.assertIsNotNone(m_def, "verify-and-publish.yml must pin verifier_ref.default SHA")
         self.assertEqual(
             m_am.group(1),
             m_vp.group(1),
             "automod.yml and verify-and-publish.yml must stay synchronized on the same engine SHA",
         )
+        self.assertEqual(
+            m_def.group(1),
+            m_vp.group(1),
+            "verify-and-publish.yml verifier_ref.default and vref must match",
+        )
         self.assertIn("check_registry_sync.py", automod_text)
+        self.assertIn("--verified-ledger", automod_text)
+        self.assertIn("group: publish-merge-gate-main", verify_text)
 
 
 if __name__ == "__main__":

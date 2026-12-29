@@ -626,6 +626,9 @@ def _is_transient_merge_error(exc: subprocess.CalledProcessError) -> bool:
         "merge conflict",
         "not mergeable",
         "pull request is not mergeable",
+        "pull request is in unstable",
+        "cannot be merged",
+        "required status check",
         "still computing",
         "could not be merged",
         "try again",
@@ -636,6 +639,24 @@ def _is_transient_merge_error(exc: subprocess.CalledProcessError) -> bool:
         "http 504",
     )
     return any(marker in detail for marker in transient_markers)
+
+
+def _classify_gate_pipeline_state(report: Mapping[str, Any], *, res: Mapping[str, Any]) -> str:
+    preds = report.get("predicates") or {}
+    reasons = [str(r) for r in (report.get("rejection_reasons") or [])]
+    if not preds.get("live_files_data_only", True):
+        return "REQUIRES_HUMAN_SECURITY_REVIEW"
+    if any("duplicate_canonical_sbean_sha256" in r for r in reasons):
+        return "DUPLICATE"
+    if res.get("accepted") is not True or not preds.get("receipt_signature_verified", True):
+        return "REJECTED"
+    if any("live_incumbent_beaten:missing_valid_cost" in r for r in reasons):
+        return "REJECTED"
+    if any("live_incumbent_beaten:live_incumbent_lookup_failed" in r for r in reasons):
+        return "BLOCKED_INFRASTRUCTURE"
+    if not preds.get("live_incumbent_beaten", True) or not preds.get("strict_improvement", True):
+        return "SUPERSEDED"
+    return "REJECTED"
 
 
 def run_publish_gate(
@@ -719,7 +740,13 @@ def run_publish_gate(
                     status_note="not merged (gate predicates not met)",
                 )
             )
-            outcome = {**report, "action": "rejected_not_merged", "dispatched": False, "issue_comment_posted": False}
+            outcome = {
+                **report,
+                "action": "rejected_not_merged",
+                "pipeline_state": _classify_gate_pipeline_state(report, res=res),
+                "dispatched": False,
+                "issue_comment_posted": False,
+            }
             if res.get("accepted") is not True or not report["predicates"]["receipt_signature_verified"]:
                 outcome["exit_reason"] = "verification_or_signature_failed"
                 return 1, outcome
@@ -739,6 +766,7 @@ def run_publish_gate(
             return 1, {
                 **report,
                 "action": "held_missing_reviewer_credential",
+                "pipeline_state": "BLOCKED_INFRASTRUCTURE",
                 "dispatched": False,
                 "issue_comment_posted": False,
                 "exit_reason": "missing_reviewer_credential",
@@ -756,6 +784,7 @@ def run_publish_gate(
             return 1, {
                 **report,
                 "action": "held_missing_dispatch_credential",
+                "pipeline_state": "BLOCKED_INFRASTRUCTURE",
                 "dispatched": False,
                 "issue_comment_posted": False,
                 "exit_reason": "missing_dispatch_credential",
@@ -808,7 +837,11 @@ def run_publish_gate(
             if _is_transient_merge_error(exc) and attempt < len(retry_delays):
                 sleep_fn(float(retry_delays[attempt]))
                 continue
-            raise
+            detail = _redact_secrets(
+                f"{exc.stderr or ''} {exc.stdout or ''}".strip()[:400],
+                (gh_token, reviewer_token, dispatch_token),
+            )
+            raise RuntimeError(f"gh pr merge #{pr_number} failed (exit {exc.returncode}): {detail}") from exc
 
         # Re-query live PR API to confirm `merged is True` + 40-char `merge_commit_sha`.
         _, post_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", api_read_token)
@@ -887,6 +920,7 @@ def run_publish_gate(
     outcome = {
         **report,
         "action": "reconciled_already_merged" if report["already_merged"] else "approved_merged_dispatched",
+        "pipeline_state": "MERGED_PENDING_PUBLICATION",
         "approved": approved,
         "merge_commit_sha": merge_commit_sha,
         "issue_number": issue_num,

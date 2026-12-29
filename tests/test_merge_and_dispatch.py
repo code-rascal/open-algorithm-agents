@@ -433,6 +433,10 @@ class TestMergeAndDispatchGate(unittest.TestCase):
                 )
                 self.assertFalse(rep_mix["eligible"], bad_file["filename"])
                 self.assertFalse(rep_mix["predicates"]["live_files_data_only"], bad_file["filename"])
+                self.assertEqual(
+                    gate._classify_gate_pipeline_state(rep_mix, res=res),
+                    "REQUIRES_HUMAN_SECURITY_REVIEW",
+                )
 
     def test_concurrent_incumbent_and_duplicate_canonical_sbean_rejected(self) -> None:
         self._skip_if_no_pq()
@@ -464,6 +468,7 @@ class TestMergeAndDispatchGate(unittest.TestCase):
             self.assertFalse(rep_inc["eligible"])
             self.assertFalse(rep_inc["predicates"]["live_incumbent_beaten"])
             self.assertEqual(rep_inc["live_incumbent_cost"], 31)
+            self.assertEqual(gate._classify_gate_pipeline_state(rep_inc, res=res), "SUPERSEDED")
 
             # 2. Duplicate canonical_sbean_sha256 rejected even if cost < incumbent.
             vroot_dup = _make_verifier_root(
@@ -487,6 +492,7 @@ class TestMergeAndDispatchGate(unittest.TestCase):
             )
             self.assertFalse(rep_dup["eligible"])
             self.assertIn("live_incumbent_beaten:duplicate_canonical_sbean_sha256", rep_dup["rejection_reasons"])
+            self.assertEqual(gate._classify_gate_pipeline_state(rep_dup, res=res), "DUPLICATE")
 
     def test_merge_failure_exits_loud_and_already_merged_recovers_idempotently(self) -> None:
         self._skip_if_no_pq()
@@ -508,16 +514,20 @@ class TestMergeAndDispatchGate(unittest.TestCase):
 
             def fake_cmd_fail(args, **_kw):
                 if args[:3] == ["gh", "pr", "merge"]:
-                    raise subprocess.CalledProcessError(1, args, stderr="REVIEW_REQUIRED")
+                    raise subprocess.CalledProcessError(
+                        1, args, output="", stderr=f"REVIEW_REQUIRED token={REV_SECRET}"
+                    )
                 return subprocess.CompletedProcess(args, 0, "", "")
 
-            with self.assertRaises(subprocess.CalledProcessError):
+            with self.assertRaises(RuntimeError) as ctx:
                 gate.run_publish_gate(
                     repo="race-to-zero/open-algorithm-agents", pr_number="74",
                     expected_head=HEAD_SHA, verifier_root=vroot, res=res, signed=signed,
                     gh_token=GH_SECRET, reviewer_token=REV_SECRET, dispatch_token=DISP_SECRET,
                     keyring_path=kr_path, http_fn=fake_http_fail, run_cmd=fake_cmd_fail,
                 )
+            self.assertIn("REVIEW_REQUIRED", str(ctx.exception))
+            self.assertNotIn(REV_SECRET, str(ctx.exception))
 
             # 2. Already-merged recovery skips approve/merge and deduplicates Research Issue comment.
             events: list[str] = []

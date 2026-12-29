@@ -38,6 +38,19 @@ REQUIRED_SCREEN_CHECK = "Screen submission PR (read-only, no PR checkout)"
 SCREEN_WORKFLOW_FILE = "screen-submission.yml"
 VERIFY_WORKFLOW_FILE = "verify-and-publish.yml"
 DEFAULT_VERIFY_WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / VERIFY_WORKFLOW_FILE
+PIPELINE_STATES: tuple[str, ...] = (
+    "AWAITING_SCREENING",
+    "AWAITING_VERIFICATION",
+    "VERIFIED",
+    "AWAITING_MERGE",
+    "MERGED_PENDING_PUBLICATION",
+    "PUBLISHED",
+    "SUPERSEDED",
+    "DUPLICATE",
+    "REJECTED",
+    "BLOCKED_INFRASTRUCTURE",
+    "REQUIRES_HUMAN_SECURITY_REVIEW",
+)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _VERIFIER_REF_DEFAULT_RE = re.compile(r'verifier_ref:[\s\S]{0,240}?default:\s*"([0-9a-f]{40})"')
@@ -245,6 +258,55 @@ def _screen_passed_from_workflow_runs(
     )
 
 
+def _fair_round_robin_order(candidates: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Order eligible PRs round-robin by operator, prioritizing external contributors first."""
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for raw in candidates:
+        item = dict(raw)
+        author = str(item.get("author_login") or "unknown").strip().lower()
+        buckets.setdefault(author, []).append(item)
+    for rows in buckets.values():
+        rows.sort(key=lambda x: (int(x.get("prior_attempts") or 0), int(x["pr_number"])))
+    # External/non-founder contributors rotate ahead of founder to prevent starvation.
+    author_order = sorted(buckets.keys(), key=lambda a: (1 if a == "chokyotager" else 0, a))
+    ordered: list[dict[str, Any]] = []
+    idx = 0
+    while True:
+        added = False
+        for au in author_order:
+            rows = buckets[au]
+            if idx < len(rows):
+                ordered.append(rows[idx])
+                added = True
+        if not added:
+            break
+        idx += 1
+    return ordered
+
+
+def _is_infra_http_error(exc: BaseException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in {403, 429, 500, 502, 503, 504}:
+        return True
+    msg = str(exc)
+    return bool(
+        re.search(r"\bHTTP(?:\s+Error)?\s+(?:403|429|500|502|503|504)\b", msg, re.IGNORECASE)
+        or "timed out" in msg.lower()
+    )
+
+
+def _default_trusted_base_screen(repo: str, pr_number: int, head_sha: str, token: str) -> tuple[bool, list[str]]:
+    """Read-only REST API screening at immutable head SHA (zero PR checkout, zero code exec)."""
+    import screen_submission  # local trusted scripts/ dir
+
+    res, _ctx = screen_submission.fetch_and_screen_pr_api(
+        repo,
+        int(pr_number),
+        token,
+        expected_head_sha=head_sha,
+    )
+    return bool(res.ok), list(res.errors)
+
+
 def sweep_open_prs(
     *,
     repo: str = DEFAULT_REPO,
@@ -257,6 +319,8 @@ def sweep_open_prs(
     live_incumbents: Mapping[tuple[str, int, str | None], int] | None = None,
     pr_metadata_fn: Callable[[Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
     use_screen_workflow_runs: bool = False,
+    trusted_base_screen: bool = False,
+    trusted_screen_fn: Callable[[str, int, str, str], tuple[bool, list[str]]] | None = None,
     http_fn: Callable[..., tuple[int, Any]] = _http_json,
 ) -> dict[str, Any]:
     if not _REPO_RE.fullmatch(repo):
@@ -337,36 +401,43 @@ def sweep_open_prs(
         head_sha = str((pr.get("head") or {}).get("sha") or "").strip().lower()
         base_ref = str((pr.get("base") or {}).get("ref") or "")
         if pr.get("draft") is True:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "draft"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "AWAITING_SCREENING", "reason": "draft"})
             continue
         if base_ref != "main":
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "base_not_main"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "REJECTED", "reason": "base_not_main"})
             continue
         if not _SHA40_RE.fullmatch(head_sha):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "invalid_head_sha"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "REJECTED", "reason": "invalid_head_sha"})
             continue
 
-        _, pr_files = http_fn(
-            "GET",
-            f"https://api.github.com/repos/{repo}/pulls/{pr_number}/files?per_page=100",
-            api_token,
-        )
+        try:
+            _, pr_files = http_fn(
+                "GET",
+                f"https://api.github.com/repos/{repo}/pulls/{pr_number}/files?per_page=100",
+                api_token,
+            )
+        except Exception as exc:
+            if _is_infra_http_error(exc):
+                warnings.append(f"API budget/transient failure while listing files for PR #{pr_number}: {exc}")
+                decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "BLOCKED_INFRASTRUCTURE", "reason": "api_rate_limit_or_transient"})
+                break
+            raise
         if not isinstance(pr_files, list):
             pr_files = []
         sub_only, path_reason = _is_submissions_only_files(pr_files)
         if not sub_only:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": path_reason})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "REQUIRES_HUMAN_SECURITY_REVIEW", "reason": path_reason})
             continue
         # If GitHub truncated changed files at 100, skip safely instead of assuming data-only.
         if len(pr_files) >= 100:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "too_many_changed_files"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "REQUIRES_HUMAN_SECURITY_REVIEW", "reason": "too_many_changed_files"})
             continue
 
         # Evaluate zero-GITHUB_TOKEN checks FIRST (already-fetched verify runs & App-token comments)
         # so active, exhausted, or already-rejected PRs never burn /check-runs quota.
         matched_runs = _matching_verify_runs(workflow_runs, pr_number=pr_number, head_sha=head_sha)
         if _verify_run_active(matched_runs):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "already_running"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "AWAITING_VERIFICATION", "reason": "already_running"})
             continue
 
         # Count only attempts matching this exact head_sha (via commit head_sha or run-name display_title).
@@ -378,7 +449,7 @@ def sweep_open_prs(
         if len(head_attempts) >= max_retries:
             msg = f"PR #{pr_number} ({head_sha[:12]}) reached max retries ({len(head_attempts)}/{max_retries}); operator review needed."
             warnings.append(msg)
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "reason": "max_retries_reached", "attempts": len(head_attempts)})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "BLOCKED_INFRASTRUCTURE", "reason": "max_retries_reached", "attempts": len(head_attempts)})
             continue
 
         _, comments = http_fn(
@@ -389,7 +460,7 @@ def sweep_open_prs(
         if not isinstance(comments, list):
             comments = []
         if _already_rejected_for_head(comments, head_sha, current_verifier_ref=verifier_ref):
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "already_rejected_for_head"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "REJECTED", "reason": "already_rejected_for_head"})
             continue
 
         screen_ok: bool | None = (
@@ -401,16 +472,42 @@ def sweep_open_prs(
             if head_sha in check_runs_cache:
                 screen_ok = check_runs_cache[head_sha]
             else:
-                _, checks_resp = http_fn(
-                    "GET",
-                    f"https://api.github.com/repos/{repo}/commits/{head_sha}/check-runs?per_page=100",
-                    token,
-                )
-                check_runs = checks_resp.get("check_runs", []) if isinstance(checks_resp, Mapping) else []
-                screen_ok = _screen_check_passed(check_runs)
-                check_runs_cache[head_sha] = screen_ok
+                try:
+                    _, checks_resp = http_fn(
+                        "GET",
+                        f"https://api.github.com/repos/{repo}/commits/{head_sha}/check-runs?per_page=100",
+                        token,
+                    )
+                    check_runs = checks_resp.get("check_runs", []) if isinstance(checks_resp, Mapping) else []
+                    screen_ok = _screen_check_passed(check_runs)
+                    check_runs_cache[head_sha] = screen_ok
+                except Exception as exc:
+                    if _is_infra_http_error(exc):
+                        screen_ok = False
+                    else:
+                        raise
+        screen_source = "github_screen_workflow"
+        if not screen_ok and trusted_base_screen:
+            eff_screen_fn = trusted_screen_fn if trusted_screen_fn is not None else _default_trusted_base_screen
+            try:
+                t_ok, t_errs = eff_screen_fn(repo, pr_number, head_sha, api_token)
+            except Exception as exc:
+                if _is_infra_http_error(exc):
+                    warnings.append(f"Trusted-base screen deferred (infra) for PR #{pr_number}: {exc}")
+                    decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "BLOCKED_INFRASTRUCTURE", "reason": "trusted_screen_infra_error"})
+                    continue
+                raise
+            if not t_ok:
+                err_txt = "; ".join(str(e) for e in t_errs[:3])
+                if any(tok in err_txt for tok in ("HTTP 403", "HTTP 429", "HTTP 502", "HTTP 503", "HTTP 504")):
+                    decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "resource_limit", "pipeline_state": "BLOCKED_INFRASTRUCTURE", "reason": "trusted_screen_rate_limited"})
+                else:
+                    decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "REJECTED", "reason": f"trusted_screen_rejected:{err_txt[:120]}"})
+                continue
+            screen_ok = True
+            screen_source = "trusted_base_api_screen"
         if not screen_ok:
-            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "reason": "screen_check_not_success"})
+            decisions.append({"pr_number": pr_number, "head_sha": head_sha, "action": "skip", "classification": "invalid", "pipeline_state": "AWAITING_SCREENING", "reason": "screen_check_not_success"})
             continue
 
         meta = pr_metadata_fn(pr) if pr_metadata_fn is not None else None
@@ -423,29 +520,35 @@ def sweep_open_prs(
             seen_heads=seen_heads,
         )
         if cls_override is not None:
+            pstate = "SUPERSEDED" if cls_override == "superseded_by_live_incumbent" else "DUPLICATE"
             decisions.append({
                 "pr_number": pr_number,
                 "head_sha": head_sha,
                 "action": "skip",
                 "classification": cls_override,
+                "pipeline_state": pstate,
                 "reason": reason_override,
                 **extra,
             })
             continue
 
+        author_login = str((pr.get("user") or {}).get("login") or "unknown").strip()
         eligible_candidates.append({
             "pr_number": pr_number,
             "head_sha": head_sha,
             "prior_attempts": len(head_attempts),
+            "author_login": author_login,
+            "screen_source": screen_source,
         })
 
-    # Prioritize eligible non-superseded, non-duplicate PRs deterministically (fewest attempts, then earliest PR).
-    eligible_candidates.sort(key=lambda item: (int(item["prior_attempts"]), int(item["pr_number"])))
+    # Fair per-operator round-robin scheduling (external contributors ahead of founder).
+    eligible_candidates = _fair_round_robin_order(eligible_candidates)
     eligible_remaining = 0
     for cand in eligible_candidates:
         pr_number = int(cand["pr_number"])
         head_sha = str(cand["head_sha"])
         prior_attempts = int(cand["prior_attempts"])
+        screen_source = str(cand.get("screen_source") or "github_screen_workflow")
         if len(dispatched) >= max_dispatches:
             eligible_remaining += 1
             decisions.append({
@@ -453,8 +556,10 @@ def sweep_open_prs(
                 "head_sha": head_sha,
                 "action": "skip",
                 "classification": "resource_limit",
+                "pipeline_state": "AWAITING_VERIFICATION",
                 "reason": "max_dispatches_reached",
                 "prior_attempts": prior_attempts,
+                "screen_source": screen_source,
             })
             continue
 
@@ -465,7 +570,9 @@ def sweep_open_prs(
                 "head_sha": head_sha,
                 "action": "would_dispatch",
                 "classification": "eligible_stalled",
+                "pipeline_state": "AWAITING_VERIFICATION",
                 "prior_attempts": prior_attempts,
+                "screen_source": screen_source,
             })
             continue
 
@@ -492,7 +599,9 @@ def sweep_open_prs(
             "head_sha": head_sha,
             "action": "dispatched",
             "classification": "eligible_stalled",
+            "pipeline_state": "AWAITING_VERIFICATION",
             "prior_attempts": prior_attempts,
+            "screen_source": screen_source,
             "http_status": int(status),
         })
 
@@ -537,6 +646,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Check screen-submission.yml runs via App token before falling back to /commits/{sha}/check-runs.",
     )
+    parser.add_argument(
+        "--trusted-base-screen",
+        action="store_true",
+        help="Independently screen action_required/unscreened submissions-only PRs via trusted read-only REST API.",
+    )
     args = parser.parse_args(argv)
 
     token = os.environ.get("GH_TOKEN", "").strip()
@@ -558,6 +672,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_retries=args.max_retries,
             current_verifier_ref=verifier_ref,
             use_screen_workflow_runs=use_screen_runs,
+            trusted_base_screen=bool(args.trusted_base_screen),
         )
     except Exception as exc:
         print(json.dumps({"ok": False, "error": _redact(str(exc), (token, dispatch_token))}, indent=2, sort_keys=True))

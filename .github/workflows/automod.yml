@@ -81,7 +81,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: 1071aba25ecd2d2a6b9b6f493c8e0adfd79fddcc
+          ref: bb20838f7125f3a0b53492c7a95f5a3eb0ed601e
           path: engine
           persist-credentials: false
 
@@ -134,6 +134,15 @@ jobs:
           set -euo pipefail
           python3 engine/tools/check_registry_sync.py --engine-root engine
 
+      - name: Fetch verified competition-data ledger (read-only, zero secrets)
+        run: |
+          set -euo pipefail
+          if git -C engine fetch --depth=1 https://github.com/race-to-zero/race-to-zero-engine.git competition-data 2>/dev/null; then
+            if git -C engine cat-file -e FETCH_HEAD:events/ledger.jsonl 2>/dev/null; then
+              git -C engine show FETCH_HEAD:events/ledger.jsonl > automod_out/verified_ledger.jsonl
+            fi
+          fi
+
       - name: Run deterministic AutoMod (zero shell interpolation of community text)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -152,6 +161,9 @@ jobs:
               ;;
           esac
           EXTRA_ARGS=()
+          if [ -f automod_out/verified_ledger.jsonl ]; then
+            EXTRA_ARGS+=(--verified-ledger automod_out/verified_ledger.jsonl)
+          fi
           if [ "${INPUT_FULL_RESCAN:-false}" = "true" ]; then
             EXTRA_ARGS+=(--full-rescan)
           fi
