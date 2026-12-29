@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Isolated Lean 4.14.0 PR verification and hybrid PQ receipt signer.
 
-Pure Python 3.12+ stdlib (imports pinned `open-algorithm-agents` modules from
+Pure Python 3.12+ stdlib (imports pinned `race-to-zero-engine` modules from
 `--verifier-root`). Never executes contributor-supplied code.
 
 Subcommands:
@@ -44,6 +44,7 @@ ED25519_KEY_ID = "rtz-ci-verifier-ed25519-v1"
 MLDSA65_KEY_ID = "rtz-ci-verifier-mldsa65-v1"
 HYBRID_ALGORITHM = "hybrid-ed25519-ml-dsa-65"
 RESULT_SCHEMA_VERSION = "rtz-pr-verification-result-v1"
+ENGINE_REPO_ID = 1515109377
 
 ALLOWED_AXIOMS: frozenset[str] = frozenset({
     "propext",
@@ -51,17 +52,25 @@ ALLOWED_AXIOMS: frozenset[str] = frozenset({
     "Quot.sound",
 })
 
+ALLOWED_AUTHORSHIP_MODES: frozenset[str] = frozenset({
+    "human",
+    "ai_assisted",
+    "agent",
+})
+
 # Only formally cleared, clean-room CPU races may run competitive verification.
 SUPPORTED_OPEN_RACES: dict[tuple[str, int], dict[str, str]] = {
     ("N03", 2): {
         "replay_race_id": "n03-competitive-v2",
         "baseline_rel": "challenges/N03/v2/baseline.json",
+        "reference_rel": "challenges/N03/v2/examples/improved_candidate.json",
         "contract_rel": "challenges/N03/v2/challenge.toml",
         "expected_theorem": "RaceToZero.N03Competitive.checkCase_sound",
     },
     ("O02", 1): {
         "replay_race_id": "o02-topk-v1",
         "baseline_rel": "challenges/O02/v1/baseline.json",
+        "reference_rel": "challenges/O02/v1/examples/improved_candidate.json",
         "contract_rel": "challenges/O02/v1/challenge.toml",
         "expected_theorem": "RaceToZero.O02TopK.checkO02Case_sound",
     },
@@ -292,15 +301,88 @@ def _apply_worker_rlimits(cpu_seconds: int = 120, mem_bytes: int = 8 * 1024 * 10
     resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
 
 
-def _load_incumbent_cost(
+def _extract_case_cost(case_obj: Any) -> int | None:
+    """Extract strict integer cost from a baseline/reference case object."""
+    if not isinstance(case_obj, Mapping):
+        return None
+    for key in ("compare_exchanges", "total_cost", "cost"):
+        val = case_obj.get(key)
+        if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
+            return val
+    return None
+
+
+def _canonicalize_case_plan(race_id: str, plan_obj: Any) -> dict[str, Any] | None:
+    """Extract structural plan fields for reference-plan equality comparison."""
+    if not isinstance(plan_obj, Mapping):
+        return None
+    if race_id == "O02":
+        if "wires" not in plan_obj:
+            return None
+        return {
+            "wires": plan_obj.get("wires"),
+            "cert_nodes": plan_obj.get("cert_nodes"),
+        }
+    if race_id == "N03":
+        if "order" not in plan_obj:
+            return None
+        return {"order": plan_obj.get("order")}
+    return dict(plan_obj)
+
+
+def _load_case_incumbent_context(
     verifier_root: Path,
     race_id: str,
     spec_version: int,
     case_id: str | None,
     baseline_rel: str,
-) -> int | None:
-    """Derive current incumbent cost from snapshot entries (falling back to frozen baseline)."""
-    best: int | None = None
+    reference_rel: str,
+) -> dict[str, Any]:
+    """Resolve per-case baseline, verified reference floor, and active competitive incumbent.
+
+    NEVER falls back to an aggregate multi-case baseline (e.g. 663) when `case_id` is set.
+    """
+    base_path = verifier_root / baseline_rel
+    if not base_path.is_file():
+        raise ValueError(f"Frozen baseline file missing: {baseline_rel}")
+    base_doc = parse_strict_json_bytes(base_path.read_bytes(), label=baseline_rel)
+    base_cases = base_doc.get("cases") if isinstance(base_doc, Mapping) else None
+    is_multi_case_race = isinstance(base_cases, Mapping) and len(base_cases) > 1
+
+    if case_id is not None:
+        if not isinstance(base_cases, Mapping) or case_id not in base_cases:
+            raise ValueError(f"Unknown case_id {case_id!r} for ({race_id}, v{spec_version}) in {baseline_rel}.")
+        case_baseline_cost = _extract_case_cost(base_cases[case_id])
+        if case_baseline_cost is None:
+            raise ValueError(f"Missing valid integer baseline cost for case {case_id!r} in {baseline_rel}.")
+    else:
+        if is_multi_case_race:
+            raise ValueError(f"Multi-case race ({race_id}, v{spec_version}) requires explicit case_id.")
+        top_cost = base_doc.get("total_cost") if isinstance(base_doc, Mapping) else None
+        case_baseline_cost = top_cost if isinstance(top_cost, int) and not isinstance(top_cost, bool) else None
+        if case_baseline_cost is None:
+            raise ValueError(f"Missing valid integer baseline cost in {baseline_rel}.")
+
+    all_cases_present = not (is_multi_case_race and bool(case_id))
+
+    # Load verified zero-point reference floor (if present).
+    reference_incumbent_cost: int | None = None
+    reference_case_plan: dict[str, Any] | None = None
+    ref_path = verifier_root / reference_rel
+    if ref_path.is_file():
+        ref_doc = parse_strict_json_bytes(ref_path.read_bytes(), label=reference_rel)
+        ref_cases = ref_doc.get("cases") if isinstance(ref_doc, Mapping) else None
+        if case_id is not None and isinstance(ref_cases, Mapping) and case_id in ref_cases:
+            ref_obj = ref_cases[case_id]
+            reference_incumbent_cost = _extract_case_cost(ref_obj)
+            reference_case_plan = _canonicalize_case_plan(race_id, ref_obj)
+        elif case_id is None and isinstance(ref_doc, Mapping):
+            v = ref_doc.get("total_cost")
+            if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                reference_incumbent_cost = v
+
+    # Load active competitive ledger incumbent strictly matching `entry.get("case_id") == case_id`.
+    ledger_incumbent_cost: int | None = None
     snap_path = verifier_root / "snapshots" / "public" / "snapshot.json"
     if snap_path.is_file():
         snap = parse_strict_json_bytes(snap_path.read_bytes(), label="snapshot.json")
@@ -313,60 +395,39 @@ def _load_incumbent_cost(
                 continue
             if entry.get("status") in ("withdrawn", "suspended", "rejected"):
                 continue
-            if case_id and entry.get("case_id") not in (None, case_id):
+            if case_id is not None:
+                if entry.get("case_id") != case_id:
+                    continue
+            elif entry.get("case_id") is not None:
                 continue
             cost = entry.get("work_cost")
-            if isinstance(cost, int) and not isinstance(cost, bool):
-                best = cost if best is None else min(best, cost)
+            if isinstance(cost, int) and not isinstance(cost, bool) and cost >= 0:
+                ledger_incumbent_cost = cost if ledger_incumbent_cost is None else min(ledger_incumbent_cost, cost)
 
-    if best is not None:
-        return best
+    candidates: list[tuple[int, str]] = [(case_baseline_cost, "frozen_baseline")]
+    if reference_incumbent_cost is not None:
+        candidates.append((reference_incumbent_cost, "verified_reference"))
+    if ledger_incumbent_cost is not None:
+        candidates.append((ledger_incumbent_cost, "competitive_record"))
 
-    base_path = verifier_root / baseline_rel
-    if base_path.is_file():
-        base_doc = parse_strict_json_bytes(base_path.read_bytes(), label=baseline_rel)
-        cases = base_doc.get("cases")
-        if case_id and isinstance(cases, Mapping) and case_id in cases:
-            case_obj = cases[case_id]
-            for k in ("total_cost", "cost"):
-                v = case_obj.get(k)
-                if isinstance(v, int) and not isinstance(v, bool):
-                    return v
-        v = base_doc.get("total_cost")
-        if isinstance(v, int) and not isinstance(v, bool):
-            return v
-    return None
+    incumbent_cost = min(c for c, _ in candidates)
+    # Source priority on ties: competitive_record > verified_reference > frozen_baseline.
+    priority = {"competitive_record": 0, "verified_reference": 1, "frozen_baseline": 2}
+    incumbent_source = min(
+        (src for c, src in candidates if c == incumbent_cost),
+        key=lambda s: priority[s],
+    )
 
-
-def _normalize_candidate_envelope(
-    cand_bytes: bytes,
-    replay_race_id: str,
-    spec_version: int,
-) -> tuple[bytes, str | None]:
-    raw_obj = parse_strict_json_bytes(cand_bytes, label="plan.json")
-    if not isinstance(raw_obj, dict):
-        raise ValueError("Candidate plan.json must be a JSON object.")
-    if "race_id" in raw_obj:
-        if raw_obj.get("race_id") != replay_race_id:
-            raise ValueError(
-                f"plan.json race_id {raw_obj.get('race_id')!r} does not match expected {replay_race_id!r}."
-            )
-        if int(raw_obj.get("spec_version") or 0) != spec_version:
-            raise ValueError(
-                f"plan.json spec_version {raw_obj.get('spec_version')!r} does not match {spec_version}."
-            )
-        envelope = raw_obj
-    else:
-        envelope = {
-            "race_id": replay_race_id,
-            "spec_version": spec_version,
-            "parent_id": None,
-            "plan": raw_obj,
-        }
-    plan = envelope.get("plan")
-    case_id = str(plan["case_id"]) if isinstance(plan, Mapping) and plan.get("case_id") else None
-    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return canonical, case_id
+    return {
+        "case_baseline_cost": case_baseline_cost,
+        "reference_incumbent_cost": reference_incumbent_cost,
+        "reference_case_plan": reference_case_plan,
+        "ledger_incumbent_cost": ledger_incumbent_cost,
+        "incumbent_cost": incumbent_cost,
+        "incumbent_source": incumbent_source,
+        "all_cases_present": all_cases_present,
+        "is_multi_case_race": is_multi_case_race,
+    }
 
 
 def _build_result_payload(
@@ -391,27 +452,54 @@ def _build_result_payload(
     case_id: str | None,
     reason: str | None,
     proof_engine: str = "lean-4.14.0-isolated",
+    case_baseline_cost: int | None = None,
+    reference_incumbent_cost: int | None = None,
+    incumbent_source: str | None = None,
+    all_cases_present: bool | None = None,
+    authorship_mode: str | None = None,
+    matches_reference_plan: bool = False,
+    canonical_sbean_sha256: str | None = None,
+    lowered_ir_sha256: str | None = None,
+    canonical_network_sha256: str | None = None,
+    proof_strategy: str | None = None,
+    search_space_status: str | None = None,
+    parser_mode: str | None = None,
+    rejection_category: str | None = None,
 ) -> dict[str, Any]:
     return {
         "schema_version": RESULT_SCHEMA_VERSION,
         "pr_number": pr_number,
         "pr_head_sha": pr_head_sha,
+        "verifier_repo_id": ENGINE_REPO_ID,
         "verifier_commit_sha": verifier_commit_sha,
         "race_id": race_id,
         "spec_version": spec_version,
         "case_id": case_id,
+        "search_space_status": search_space_status,
         "submission_id": submission_id,
         "submission_dir": submission_dir,
-        "source_kind": "json_plan",
+        "source_kind": "sbean",
         "source_sha256": source_sha256,
+        "canonical_sbean_sha256": canonical_sbean_sha256,
+        "lowered_ir_sha256": lowered_ir_sha256,
+        "canonical_network_sha256": canonical_network_sha256,
         "spec_sha256": spec_sha256,
-        "canonical_plan_sha256": canonical_plan_sha256,
+        "canonical_plan_sha256": lowered_ir_sha256 or canonical_plan_sha256,
+        "parser_mode": parser_mode,
         "proof_engine": proof_engine,
+        "proof_strategy": proof_strategy,
         "lean_version": lean_version,
         "accepted": accepted,
+        "rejection_category": rejection_category,
         "cost": derived_cost,
+        "case_baseline_cost": case_baseline_cost,
+        "reference_incumbent_cost": reference_incumbent_cost,
         "incumbent_cost": incumbent_cost,
+        "incumbent_source": incumbent_source,
         "strict_improvement": strict_improvement,
+        "all_cases_present": all_cases_present,
+        "authorship_mode": authorship_mode,
+        "matches_reference_plan": bool(matches_reference_plan),
         "theorem": theorem,
         "axioms": sorted(set(axioms)),
         "reason": reason,
@@ -420,32 +508,110 @@ def _build_result_payload(
     }
 
 
-def _invoke_isolated_replay(
+def _invoke_isolated_sbean_pipeline(
     *,
     verifier_root: Path,
-    envelope_bytes: bytes,
+    sbean_bytes: bytes,
     replay_race_id: str,
+    expected_race: str,
+    expected_spec_version: int,
     replay_lean: bool,
     timeout_seconds: int = 150,
 ) -> dict[str, Any]:
-    """Run `checkers.semantic` + `checkers.replay` in a secret-free rlimit subprocess."""
+    """Validate, canonicalize, lower, and Lean-verify `.sbean` inside a secret-free rlimit subprocess."""
     worker_code = """
 import json, sys
-verifier_root, replay_race_id, replay_lean_flag = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+verifier_root, replay_race_id, exp_race, exp_ver_s, replay_lean_flag = sys.argv[1:6]
+exp_ver = int(exp_ver_s)
+replay_lean_b = replay_lean_flag == "1"
 sys.path.insert(0, verifier_root)
+from checkers.bean import sbean
 from checkers import semantic as sem_checker
+
 raw = sys.stdin.buffer.read()
-res = sem_checker.verify_race_semantics(replay_race_id, raw, replay_lean=replay_lean_flag)
+try:
+    doc = sbean.parse_sbean(raw)
+except sbean.SBeanError as exc:
+    print(json.dumps({
+        "stage_ok": False,
+        "accepted": False,
+        "math_ok": False,
+        "rejection_category": getattr(exc, "rejection_category", None) or "invalid_syntax",
+        "detail": f"line {getattr(exc, 'line', '?')}:{getattr(exc, 'col', '?')}: {exc}",
+    }))
+    raise SystemExit(0)
+
+if doc.header.kind == "bound":
+    gate = sbean.evaluate_bound_gate(doc)
+    print(json.dumps({
+        "stage_ok": False,
+        "accepted": False,
+        "math_ok": False,
+        "sbean_kind": "bound",
+        "case_id": doc.header.case,
+        "rejection_category": gate.get("rejection_category") or "lower_bound_verifier_disabled",
+        "detail": gate.get("reason") or "Lower-bound verifier is disabled pending independently reviewed verifier.",
+    }))
+    raise SystemExit(0)
+
+if doc.header.race != exp_race or int(doc.header.spec_version) != exp_ver:
+    print(json.dumps({
+        "stage_ok": False,
+        "accepted": False,
+        "math_ok": False,
+        "rejection_category": "invalid_syntax",
+        "detail": f"Header race/version ({doc.header.race}, v{doc.header.spec_version}) does not match path ({exp_race}, v{exp_ver}).",
+    }))
+    raise SystemExit(0)
+
+try:
+    _, canon_sha = sbean.canonicalize_sbean(doc)
+    ir = sbean.lower_sbean_to_race_ir(doc)
+except sbean.SBeanError as exc:
+    print(json.dumps({
+        "stage_ok": False,
+        "accepted": False,
+        "math_ok": False,
+        "case_id": doc.header.case,
+        "rejection_category": getattr(exc, "rejection_category", None) or "invalid_syntax",
+        "detail": f"line {getattr(exc, 'line', '?')}:{getattr(exc, 'col', '?')}: {exc}",
+    }))
+    raise SystemExit(0)
+
+if ir.race_id != replay_race_id:
+    print(json.dumps({
+        "stage_ok": False,
+        "accepted": False,
+        "math_ok": False,
+        "case_id": ir.case_id,
+        "canonical_sbean_sha256": canon_sha,
+        "lowered_ir_sha256": ir.lowered_ir_sha256,
+        "rejection_category": "invalid_syntax",
+        "detail": f"Lowered IR race_id {ir.race_id!r} does not match expected {replay_race_id!r}.",
+    }))
+    raise SystemExit(0)
+
+res = sem_checker.verify_race_semantics(replay_race_id, raw, replay_lean=replay_lean_b)
 receipt = res.replay_receipt or {}
 print(json.dumps({
+    "stage_ok": True,
     "status": res.status,
+    "sbean_kind": doc.header.kind,
+    "case_id": res.case_id or ir.case_id,
+    "canonical_sbean_sha256": getattr(res, "canonical_sbean_sha256", None) or canon_sha,
+    "lowered_ir_sha256": getattr(res, "lowered_ir_sha256", None) or ir.lowered_ir_sha256,
+    "canonical_network_sha256": getattr(res, "canonical_network_sha256", None) or getattr(ir, "canonical_network_sha256", None),
+    "proof_strategy": getattr(res, "proof_strategy", None) or receipt.get("proof_strategy"),
+    "lowered_plan": ir.ir_dict.get("plan"),
+    "parser_mode": getattr(res, "parser_mode", None) or "sbean_v2_alg",
     "math_ok": bool(res.math_ok),
     "derived_cost": res.derived_cost,
     "theorem": res.theorem or receipt.get("theorem"),
     "lean_version": res.lean_version or receipt.get("lean_version"),
     "axioms": list(res.axioms or receipt.get("axioms") or []),
-    "canonical_plan_sha256": receipt.get("canonical_plan_sha256"),
-    "accepted": bool(receipt.get("accepted")) if replay_lean_flag else bool(res.math_ok),
+    "canonical_plan_sha256": receipt.get("canonical_plan_sha256") or ir.lowered_ir_sha256,
+    "accepted": bool(receipt.get("accepted")) if replay_lean_b else bool(res.math_ok),
+    "rejection_category": getattr(res, "rejection_category", None) or receipt.get("rejection_category"),
     "detail": res.detail or receipt.get("error") or "",
 }))
 """
@@ -456,8 +622,12 @@ print(json.dumps({
         "LC_ALL": "C.UTF-8",
     }
     proc = subprocess.run(
-        [sys.executable, "-c", worker_code, str(verifier_root), replay_race_id, "1" if replay_lean else "0"],
-        input=envelope_bytes,
+        [
+            sys.executable, "-c", worker_code,
+            str(verifier_root), replay_race_id, expected_race, str(expected_spec_version),
+            "1" if replay_lean else "0",
+        ],
+        input=sbean_bytes,
         capture_output=True,
         env=clean_env,
         timeout=timeout_seconds,
@@ -467,7 +637,7 @@ print(json.dumps({
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout).decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"Isolated verifier subprocess exited {proc.returncode}: {err[:500]}")
-    return json.loads(proc.stdout.decode("utf-8"))
+    return parse_strict_json_bytes(proc.stdout, label="isolated_sbean_output")
 
 
 def run_verify(
@@ -517,12 +687,13 @@ def run_verify(
             reason="intake_paused is true in snapshot.json.",
         )
 
-    open_set = {
-        (str(r.get("id") or r.get("race_id") or ""), int(r.get("spec_version") or 0))
+    open_races_by_key = {
+        (str(r.get("id") or r.get("race_id") or ""), int(r.get("spec_version") or 0)): r
         for r in (snap.get("open_races") or [])
         if isinstance(r, Mapping) and str(r.get("status") or "open") == "open"
     }
-    if (race_id, spec_version) not in open_set or meta_info is None:
+    open_race_entry = open_races_by_key.get((race_id, spec_version))
+    if open_race_entry is None or meta_info is None:
         return _build_result_payload(
             pr_number=pr_number, pr_head_sha=pr_head_sha, verifier_commit_sha=verifier_commit_sha,
             race_id=race_id, spec_version=spec_version, submission_id=sub_id, submission_dir=sub_dir,
@@ -532,14 +703,25 @@ def run_verify(
             reason=f"race_not_open_for_competitive_verification: ({race_id}, v{spec_version}).",
         )
 
-    if cand_file != "plan.json":
+    def _lookup_search_space_status(cid: str | None) -> str | None:
+        if cid:
+            for c_entry in open_race_entry.get("cases") or []:
+                if isinstance(c_entry, Mapping) and c_entry.get("case_id") == cid:
+                    val = c_entry.get("search_space_status")
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+        val = open_race_entry.get("search_space_status")
+        return val.strip() if isinstance(val, str) and val.strip() else None
+
+    if cand_file != "candidate.sbean":
         return _build_result_payload(
             pr_number=pr_number, pr_head_sha=pr_head_sha, verifier_commit_sha=verifier_commit_sha,
             race_id=race_id, spec_version=spec_version, submission_id=sub_id, submission_dir=sub_dir,
             source_sha256=expected_sha, spec_sha256=spec_sha, accepted=False, derived_cost=None,
             incumbent_cost=None, strict_improvement=False, theorem=None, axioms=[], lean_version=None,
             canonical_plan_sha256=None, case_id=None,
-            reason=f"Unsupported candidate_file {cand_file!r} for ({race_id}, v{spec_version}); expected plan.json.",
+            rejection_category="invalid_syntax",
+            reason=f"Unsupported candidate_file {cand_file!r}: only Safe Bean 'candidate.sbean' is accepted.",
         )
 
     cand_path = candidate_dir / cand_file
@@ -550,9 +732,66 @@ def run_verify(
     if actual_sha != expected_sha:
         raise ValueError(f"Candidate SHA-256 mismatch: expected {expected_sha}, got {actual_sha}.")
 
+    # Read and cross-check authorship_mode from BOTH screen_report and candidate_dir/metadata.json.
+    meta_path = candidate_dir / "metadata.json"
+    if meta_path.is_symlink() or not meta_path.is_file():
+        raise ValueError(f"metadata.json missing or symlink: {meta_path}.")
+    meta_obj = parse_strict_json_bytes(meta_path.read_bytes(), label="metadata.json")
+    if not isinstance(meta_obj, Mapping):
+        raise ValueError("metadata.json root must be an object.")
+    meta_authorship = meta_obj.get("authorship_mode")
+    if meta_authorship not in ALLOWED_AUTHORSHIP_MODES:
+        raise ValueError(f"Invalid or missing metadata.json authorship_mode: {meta_authorship!r}.")
+    report_authorship = screen_report.get("authorship_mode")
+    if report_authorship is not None and report_authorship != meta_authorship:
+        raise ValueError(
+            f"authorship_mode mismatch: screen_report={report_authorship!r} != metadata.json={meta_authorship!r}."
+        )
+    authorship_mode = str(meta_authorship)
+
+    replay_out = _invoke_isolated_sbean_pipeline(
+        verifier_root=verifier_root,
+        sbean_bytes=cand_bytes,
+        replay_race_id=meta_info["replay_race_id"],
+        expected_race=race_id,
+        expected_spec_version=spec_version,
+        replay_lean=replay_lean,
+    )
+    case_id = replay_out.get("case_id") or screen_report.get("case_id")
+    search_space_status = _lookup_search_space_status(case_id)
+    canon_sbean_sha = replay_out.get("canonical_sbean_sha256")
+    lowered_ir_sha = replay_out.get("lowered_ir_sha256")
+    canon_net_sha = replay_out.get("canonical_network_sha256")
+    proof_strategy = replay_out.get("proof_strategy")
+    parser_mode = replay_out.get("parser_mode")
+    rej_cat = replay_out.get("rejection_category")
+
+    if replay_out.get("stage_ok") is not True:
+        return _build_result_payload(
+            pr_number=pr_number, pr_head_sha=pr_head_sha, verifier_commit_sha=verifier_commit_sha,
+            race_id=race_id, spec_version=spec_version, submission_id=sub_id, submission_dir=sub_dir,
+            source_sha256=actual_sha, spec_sha256=spec_sha, accepted=False, derived_cost=None,
+            incumbent_cost=None, strict_improvement=False, theorem=None, axioms=[], lean_version=None,
+            canonical_plan_sha256=lowered_ir_sha, case_id=case_id,
+            reason=str(replay_out.get("detail") or "Safe Bean validation/lowering failed."),
+            authorship_mode=authorship_mode,
+            canonical_sbean_sha256=canon_sbean_sha,
+            lowered_ir_sha256=lowered_ir_sha,
+            canonical_network_sha256=canon_net_sha,
+            proof_strategy=proof_strategy,
+            search_space_status=search_space_status,
+            parser_mode=parser_mode,
+            rejection_category=rej_cat or "invalid_syntax",
+        )
+
     try:
-        envelope_bytes, case_id = _normalize_candidate_envelope(
-            cand_bytes, meta_info["replay_race_id"], spec_version
+        inc_ctx = _load_case_incumbent_context(
+            verifier_root,
+            race_id,
+            spec_version,
+            case_id,
+            meta_info["baseline_rel"],
+            meta_info["reference_rel"],
         )
     except Exception as exc:
         return _build_result_payload(
@@ -560,17 +799,29 @@ def run_verify(
             race_id=race_id, spec_version=spec_version, submission_id=sub_id, submission_dir=sub_dir,
             source_sha256=actual_sha, spec_sha256=spec_sha, accepted=False, derived_cost=None,
             incumbent_cost=None, strict_improvement=False, theorem=None, axioms=[], lean_version=None,
-            canonical_plan_sha256=None, case_id=None, reason=str(exc),
+            canonical_plan_sha256=lowered_ir_sha, case_id=case_id, reason=str(exc),
+            authorship_mode=authorship_mode,
+            canonical_sbean_sha256=canon_sbean_sha,
+            lowered_ir_sha256=lowered_ir_sha,
+            canonical_network_sha256=canon_net_sha,
+            proof_strategy=proof_strategy,
+            search_space_status=search_space_status,
+            parser_mode=parser_mode,
+            rejection_category="invalid_syntax",
         )
 
-    incumbent_cost = _load_incumbent_cost(
-        verifier_root, race_id, spec_version, case_id, meta_info["baseline_rel"]
-    )
-    replay_out = _invoke_isolated_replay(
-        verifier_root=verifier_root,
-        envelope_bytes=envelope_bytes,
-        replay_race_id=meta_info["replay_race_id"],
-        replay_lean=replay_lean,
+    case_baseline_cost = inc_ctx["case_baseline_cost"]
+    reference_incumbent_cost = inc_ctx["reference_incumbent_cost"]
+    incumbent_cost = inc_ctx["incumbent_cost"]
+    incumbent_source = inc_ctx["incumbent_source"]
+    all_cases_present = inc_ctx["all_cases_present"]
+    ref_plan_canon = inc_ctx["reference_case_plan"]
+    cand_plan_canon = _canonicalize_case_plan(race_id, replay_out.get("lowered_plan"))
+    matches_reference_plan = bool(
+        cand_plan_canon is not None
+        and ref_plan_canon is not None
+        and json.dumps(cand_plan_canon, sort_keys=True, separators=(",", ":"))
+        == json.dumps(ref_plan_canon, sort_keys=True, separators=(",", ":"))
     )
 
     axioms = list(replay_out.get("axioms") or [])
@@ -583,12 +834,28 @@ def run_verify(
 
     if disallowed:
         reason: str | None = f"Disallowed Lean axioms observed: {disallowed}."
+        rej_cat = "certificate_mismatch"
     elif not accepted:
         reason = str(replay_out.get("detail") or "Verification failed.")
+        rej_cat = rej_cat or "mathematically_incorrect"
     elif not strict_imp:
-        reason = f"No strict improvement: derived cost {cost} is not < incumbent {incumbent_cost}."
+        case_lbl = case_id or f"{race_id}-v{spec_version}"
+        if int(cost) == incumbent_cost:
+            reason = (
+                f"Ties existing {incumbent_source} incumbent for case {case_lbl} "
+                f"(cost {cost} == incumbent {incumbent_cost}; frozen baseline {case_baseline_cost}). "
+                f"Must achieve < {incumbent_cost} to earn a new record."
+            )
+        else:
+            reason = (
+                f"Exceeds existing {incumbent_source} incumbent for case {case_lbl} "
+                f"(cost {cost} > incumbent {incumbent_cost}; frozen baseline {case_baseline_cost}). "
+                f"Must achieve < {incumbent_cost} to earn a new record."
+            )
+        rej_cat = None
     else:
         reason = None
+        rej_cat = None
 
     return _build_result_payload(
         pr_number=pr_number,
@@ -607,10 +874,23 @@ def run_verify(
         theorem=replay_out.get("theorem") or meta_info["expected_theorem"],
         axioms=axioms,
         lean_version=replay_out.get("lean_version"),
-        canonical_plan_sha256=replay_out.get("canonical_plan_sha256"),
+        canonical_plan_sha256=replay_out.get("canonical_plan_sha256") or lowered_ir_sha,
         case_id=case_id,
         reason=reason,
         proof_engine="lean-4.14.0-isolated" if replay_lean else "python-semantic-non-authoritative",
+        case_baseline_cost=case_baseline_cost,
+        reference_incumbent_cost=reference_incumbent_cost,
+        incumbent_source=incumbent_source,
+        all_cases_present=all_cases_present,
+        authorship_mode=authorship_mode,
+        matches_reference_plan=matches_reference_plan,
+        canonical_sbean_sha256=canon_sbean_sha,
+        lowered_ir_sha256=lowered_ir_sha,
+        canonical_network_sha256=canon_net_sha,
+        proof_strategy=proof_strategy,
+        search_space_status=search_space_status,
+        parser_mode=parser_mode,
+        rejection_category=rej_cat,
     )
 
 
@@ -665,7 +945,7 @@ def sign_verification_result(
         race_id=str(verification_result["race_id"]),
         spec_version=int(verification_result["spec_version"]),
         spec_sha256=str(verification_result["spec_sha256"]),
-        source_kind=str(verification_result.get("source_kind") or "json_plan"),
+        source_kind="sbean",
         source_sha256=str(verification_result["source_sha256"]),
         proof_engine=str(verification_result["proof_engine"]),
         accepted=bool(verification_result["accepted"]),
@@ -676,15 +956,23 @@ def sign_verification_result(
         assumptions=[
             f"pr_number={pr_num}",
             f"pr_head_sha={res_head}",
+            f"verifier_repo_id={ENGINE_REPO_ID}",
             f"verifier_commit_sha={res_verifier}",
             f"submission_id={verification_result.get('submission_id')}",
             f"strict_improvement={verification_result['strict_improvement']}",
             f"incumbent_cost={verification_result.get('incumbent_cost')}",
             f"case_id={verification_result.get('case_id')}",
+            f"case_baseline_cost={verification_result.get('case_baseline_cost')}",
+            f"incumbent_source={verification_result.get('incumbent_source')}",
+            f"all_cases_present={verification_result.get('all_cases_present')}",
+            f"authorship_mode={verification_result.get('authorship_mode')}",
+            f"canonical_sbean_sha256={verification_result.get('canonical_sbean_sha256')}",
+            f"lowered_ir_sha256={verification_result.get('lowered_ir_sha256')}",
+            f"rejection_category={verification_result.get('rejection_category')}",
         ],
         verifier_key_id=ed_key_id,
         timestamp_utc=str(verification_result.get("verified_at_utc") or _utc_now()),
-        canonical_plan_sha256=verification_result.get("canonical_plan_sha256"),
+        canonical_plan_sha256=verification_result.get("lowered_ir_sha256") or verification_result.get("canonical_plan_sha256"),
     )
 
     with tempfile.TemporaryDirectory(prefix="rtz_keys_") as td:

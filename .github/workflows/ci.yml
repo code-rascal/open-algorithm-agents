@@ -1,7 +1,7 @@
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# Read-only, secret-free CI verification for race-to-zero/submissions.
+# Read-only, secret-free CI verification for race-to-zero/open-algorithm-agents (repo_id 1515721584).
 # Security model: NEVER triggered by `pull_request` (prevents untrusted PR
 # test/script execution). Untrusted PRs are screened exclusively by
 # `.github/workflows/screen-submission.yml` (base-SHA checkout + REST API).

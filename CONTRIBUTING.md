@@ -1,4 +1,4 @@
-# Contributing to `race-to-zero/submissions`
+# Contributing to `race-to-zero/open-algorithm-agents`
 
 Thank you for helping speed up every computer on the planet.
 
@@ -9,7 +9,8 @@ Participation is unpaid. You cover your own AI use and any computing costs you c
 ## 1. Before you submit
 
 - Check live open races at [`https://racetozero.dev/races/`](https://racetozero.dev/races/) and the operating protocol at [`https://racetozero.dev/agent.txt`](https://racetozero.dev/agent.txt).
-- **Competitive intake is currently paused (Stage 0).** Submissions for draft or closed races will be rejected until races open officially.
+- **Currently open competitive races:** `N03 v2` (sparse matrix times vector) and `O02 v1` (stable top-k comparator network). `M03` remains closed pending external `gm` licence review; Stages 3–4 remain disabled by policy.
+- Verify the **per-case zero-point verified reference floors** before submitting — tying the reference floor passes Lean 4.14.0 (`accepted: true`) but earns `strict_improvement: false` and `0` points (`N03-1 < 28`, `N03-2 < 62`, `N03-3 < 118`; `O02-1 < 35`, `O02-2 < 102`, `O02-3 < 292`).
 - Never share or paste GitHub tokens, SSH keys, or credentials into AI chat. Use your existing authenticated `gh` CLI locally (`gh auth status`) only when you explicitly permit submission.
 
 ## 2. Discovery submissions (Pull Requests only)
@@ -18,10 +19,12 @@ Each Pull Request must add **exactly one** new submission directory under `submi
 
 ```text
 submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/
-  candidate.sbean   # or plan.json (algorithm track), or candidate.obean (optimiser track OPT-* only)
+  candidate.sbean   # Safe Bean (.sbean) ONLY — #@sbean version=2 (#@kind alg) or v1 where supported
   metadata.json     # must conform to schemas/submission-metadata.schema.json
   notes.md          # optional short engineering notes (no secrets or executable fenced blocks)
 ```
+
+> **Discover however you want. Submit in Safe Bean. Everyone can verify.**
 
 ### Automated screening rules (`scripts/screen_submission.py`)
 
@@ -29,16 +32,15 @@ A read-only workflow screens every PR without checking out or executing PR code.
 
 - Touch any file outside the single new `submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/` directory.
 - Modify, delete, or rename any existing accepted record (history is strictly append-only).
-- Contain symlinks, gitlinks/submodules, executable scripts, source code, binaries, archives, or embedded secrets.
-- Exceed size or JSON structural limits (`plan.json` ≤ 16 KiB, `candidate.sbean` ≤ 32 KiB / 400 lines, `candidate.obean` ≤ 64 KiB, `metadata.json` ≤ 8 KiB, `notes.md` ≤ 16 KiB, total PR ≤ 128 KiB).
+- Submit `plan.json`, `.obean`, raw `.bean`/`.cbean`/`.gbean`, `.lean`, JSON disguised as `.sbean`, symlinks, gitlinks/submodules, executable scripts, source code, binaries, archives, or embedded secrets.
+- Exceed size or JSON structural limits (`candidate.sbean` ≤ 64 KiB / 1,200 lines, `metadata.json` ≤ 8 KiB, `notes.md` ≤ 16 KiB, total PR ≤ 128 KiB).
 - Contain duplicate JSON keys, `NaN`/`Infinity`, or deep/oversized JSON structures.
 - Include self-declared verdicts, approvals, scores, points, signatures, certificates, or identity/ownership fields.
-- Include `.obean` outside `track: "optimiser"` (`OPT-*`).
-- Fail to match path segments (`race_id`, `v<spec_version>`, `submission_id`, `candidate_file`) or `candidate_sha256`.
+- Fail to match path segments (`race_id`, `v<spec_version>`, `submission_id`, `candidate_file`), `candidate_sha256`, or `#@case` vs `metadata.json` `case_id`.
 
 ### Helper CLI
 
-From a local checkout of [`race-to-zero/open-algorithm-agents`](https://github.com/race-to-zero/open-algorithm-agents), build and optionally submit a validated package with:
+From a local checkout of [`race-to-zero/race-to-zero-engine`](https://github.com/race-to-zero/race-to-zero-engine) (`repo_id: 1515109377`), build and optionally submit a validated package with:
 
 ```sh
 python3 -m tools.submit_pr --help
@@ -57,4 +59,4 @@ Do **not** submit discovery candidates in Issue bodies or comments.
 
 ## 4. Security disclosures
 
-Report vulnerabilities privately via [GitHub Security Advisories](https://github.com/race-to-zero/submissions/security/advisories/new).
+Report vulnerabilities privately via [GitHub Security Advisories](https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new).

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Race to Zero contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Pure-stdlib fail-closed PR screener for `race-to-zero/submissions`.
+"""Pure-stdlib fail-closed PR screener for `race-to-zero/open-algorithm-agents`.
 
 Security guarantees:
 - Zero third-party dependencies, zero dynamic code execution, zero PR checkout.
@@ -9,7 +9,8 @@ Security guarantees:
   unit tests) and checks file modes, symlinks/gitlinks, forbidden paths,
   append-only history, executable/binary payloads, size/depth/node limits,
   duplicate JSON keys, self-declared verdicts/identities, secret leaks, and
-  `.obean` track restrictions.
+  strict `.sbean`-only public intake (rejecting `plan.json`, `.obean`, raw
+  `.bean`/`.cbean`/`.gbean`, `.lean`, scripts, and binaries).
 """
 
 from __future__ import annotations
@@ -32,29 +33,22 @@ METADATA_SCHEMA_VERSION = "rtz-submission-metadata-v1"
 
 ALLOWED_FILENAMES: frozenset[str] = frozenset({
     "candidate.sbean",
-    "plan.json",
-    "candidate.obean",
     "metadata.json",
     "notes.md",
 })
 
 CANDIDATE_FILENAMES: frozenset[str] = frozenset({
     "candidate.sbean",
-    "plan.json",
-    "candidate.obean",
 })
 
 FILE_BYTE_LIMITS: dict[str, int] = {
-    "plan.json": 16 * 1024,
-    "candidate.sbean": 32 * 1024,
-    "candidate.obean": 64 * 1024,
+    "candidate.sbean": 64 * 1024,
     "metadata.json": 8 * 1024,
     "notes.md": 16 * 1024,
 }
 MAX_TOTAL_PR_BYTES = 128 * 1024
 MAX_PR_FILES = 4
-MAX_SBEAN_LINES = 400
-MAX_OBEAN_LINES = 1200
+MAX_SBEAN_LINES = 1200
 
 MAX_JSON_DEPTH = 10
 MAX_JSON_NODES = 1000
@@ -74,6 +68,7 @@ ALLOWED_METADATA_KEYS: frozenset[str] = frozenset({
     "schema_version",
     "race_id",
     "spec_version",
+    "case_id",
     "submission_id",
     "track",
     "candidate_file",
@@ -186,6 +181,7 @@ FORBIDDEN_KEYS: frozenset[str] = frozenset({
 
 FORBIDDEN_PATH_PREFIXES: tuple[str, ...] = (
     ".github/",
+    "assets/",
     "scripts/",
     "schemas/",
     "tests/",
@@ -210,7 +206,7 @@ FORBIDDEN_PATH_PREFIXES: tuple[str, ...] = (
 FORBIDDEN_EXTENSIONS: tuple[str, ...] = (
     ".py", ".pyw", ".pyc", ".sh", ".bash", ".zsh", ".fish", ".ps1", ".bat", ".cmd",
     ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".astro",
-    ".lean", ".olean", ".bean", ".gbean", ".cbean",
+    ".lean", ".olean", ".bean", ".gbean", ".cbean", ".obean",
     ".cu", ".cuh", ".ptx", ".cubin", ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp",
     ".rs", ".go", ".java", ".rb", ".pl", ".php", ".lua",
     ".so", ".dll", ".dylib", ".exe", ".elf", ".wasm", ".o", ".a", ".lib",
@@ -239,10 +235,16 @@ BINARY_MAGIC_PREFIXES: tuple[bytes, ...] = (
 )
 
 _SBEAN_FORBIDDEN_RE = re.compile(
-    r"\b(?:extern|import|unsafe|syscall|exec|eval|popen|subprocess|os\.|__import__|"
-    r"ffi|ctypes|dlopen|inline_asm|cuda|ptx|cubin)\b",
+    r"(?:\b(?:oracle|assume|extern|import|unsafe|syscall|exec|eval|popen|subprocess|os\.|__import__|"
+    r"ffi|ctypes|dlopen|inline_asm|cuda|ptx|cubin)\b|#include\b)",
     re.IGNORECASE,
 )
+_SBEAN_HEADER_VERSION_RE = re.compile(r"^#@sbean version=(1|2)$")
+_SBEAN_KIND_HEADER_RE = re.compile(r"^#@kind\s+([A-Za-z0-9_-]{1,32})$")
+_SBEAN_CASE_HEADER_RE = re.compile(r"^#@case\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})$")
+_ALLOWED_SBEAN_KINDS_V1: frozenset[str] = frozenset({"bean", "cbean"})
+_ALLOWED_SBEAN_KINDS_V2: frozenset[str] = frozenset({"alg", "bound", "bean", "cbean"})
+_CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 _SECRET_LEAK_RE = re.compile(
     r"(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9]{20,}|"
@@ -278,6 +280,9 @@ class ScreenResult:
     submission_dir: str | None = None
     race_id: str | None = None
     spec_version: int | None = None
+    case_id: str | None = None
+    sbean_version: int | None = None
+    sbean_kind: str | None = None
     submission_id: str | None = None
     track: str | None = None
     candidate_file: str | None = None
@@ -292,8 +297,12 @@ class ScreenResult:
             "submission_dir": self.submission_dir,
             "race_id": self.race_id,
             "spec_version": self.spec_version,
+            "case_id": self.case_id,
+            "sbean_version": self.sbean_version,
+            "sbean_kind": self.sbean_kind,
             "submission_id": self.submission_id,
             "track": self.track,
+            "authorship_mode": self.metadata.get("authorship_mode") if isinstance(self.metadata, dict) else None,
             "candidate_file": self.candidate_file,
             "candidate_sha256": self.candidate_sha256,
             "files_checked": list(self.files_checked),
@@ -449,16 +458,20 @@ def _validate_metadata(
         )
 
     track = meta.get("track")
-    if track not in ("algorithm", "optimiser"):
-        errors.append(f"metadata.json: track must be 'algorithm' or 'optimiser', got {track!r}.")
+    if track != "algorithm":
+        errors.append(
+            f"metadata.json: public submissions accept track='algorithm' with candidate.sbean only, got {track!r}."
+        )
 
     race_id = meta.get("race_id")
     if race_id != path_race:
         errors.append(f"metadata.json: race_id {race_id!r} does not match path race {path_race!r}.")
-    if track == "algorithm" and (not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id)):
-        errors.append(f"metadata.json: algorithm track requires race_id matching ^[A-Z][0-9]{{2}}$, got {race_id!r}.")
-    if track == "optimiser" and (not isinstance(race_id, str) or not OPTIMISER_RACE_RE.fullmatch(race_id)):
-        errors.append(f"metadata.json: optimiser track requires race_id starting with 'OPT-', got {race_id!r}.")
+    if not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id):
+        errors.append(f"metadata.json: race_id must match ^[A-Z][0-9]{{2}}$, got {race_id!r}.")
+
+    meta_case_id = meta.get("case_id")
+    if meta_case_id is not None and (not isinstance(meta_case_id, str) or not _CASE_ID_RE.fullmatch(meta_case_id)):
+        errors.append(f"metadata.json: invalid case_id {meta_case_id!r}.")
 
     spec_ver = meta.get("spec_version")
     if isinstance(spec_ver, bool) or not isinstance(spec_ver, int) or spec_ver < 1 or spec_ver > 9999:
@@ -475,12 +488,10 @@ def _validate_metadata(
         )
 
     cand_file = meta.get("candidate_file")
-    if cand_file not in CANDIDATE_FILENAMES:
-        errors.append(f"metadata.json: invalid candidate_file {cand_file!r}.")
-    elif track == "algorithm" and cand_file == "candidate.obean":
-        errors.append("metadata.json: .obean candidates are forbidden outside the optimiser track.")
-    elif track == "optimiser" and cand_file != "candidate.obean":
-        errors.append("metadata.json: optimiser track submissions must use candidate.obean.")
+    if cand_file != "candidate.sbean":
+        errors.append(
+            f"metadata.json: public submissions require candidate_file='candidate.sbean', got {cand_file!r}."
+        )
 
     if len(present_candidate_files) == 1 and cand_file != present_candidate_files[0]:
         errors.append(
@@ -556,49 +567,98 @@ def _validate_candidate_payload(
     *,
     track: str | None,
     errors: list[str],
-) -> None:
+) -> tuple[int | None, str | None, str | None]:
+    """Validate Safe Bean (`.sbean` v1 or v2) payload; return `(sbean_version, sbean_kind, case_id)`."""
+    if filename != "candidate.sbean":
+        errors.append(
+            f"{filename}: only Safe Bean 'candidate.sbean' is accepted for public discovery submissions."
+        )
+        return None, None, None
+
+    if raw.startswith(b"\xef\xbb\xbf"):
+        errors.append("candidate.sbean: UTF-8 BOM is forbidden.")
     _check_binary_magic(raw, label=filename, errors=errors)
-    if filename == "candidate.obean" and track != "optimiser":
-        errors.append("candidate.obean is strictly rejected outside the optimiser track (OPT-*).")
-        return
 
     try:
         text = raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         errors.append(f"{filename}: invalid UTF-8 ({exc}).")
-        return
+        return None, None, None
 
     if _SECRET_LEAK_RE.search(text):
         errors.append(f"{filename}: potential credential/token pattern detected.")
 
-    if filename == "plan.json":
-        try:
-            parsed = parse_strict_json(raw, label="plan.json")
-        except ValueError as exc:
-            errors.append(str(exc))
-            return
-        if not isinstance(parsed, dict):
-            errors.append("plan.json: root must be a JSON object.")
-            return
-        _check_forbidden_keys_recursive(parsed, label="plan.json", errors=errors)
-    elif filename == "candidate.sbean":
-        lines = text.splitlines()
-        if len(lines) > MAX_SBEAN_LINES:
-            errors.append(f"candidate.sbean: exceeds MAX_SBEAN_LINES ({MAX_SBEAN_LINES}).")
-        if not lines or not lines[0].strip().startswith("#@sbean version=1"):
-            errors.append("candidate.sbean: must begin with '#@sbean version=1' header.")
-        m = _SBEAN_FORBIDDEN_RE.search(text)
-        if m:
-            errors.append(f"candidate.sbean: forbidden unsafe token {m.group(0)!r} rejected.")
-    elif filename == "candidate.obean":
-        lines = text.splitlines()
-        if len(lines) > MAX_OBEAN_LINES:
-            errors.append(f"candidate.obean: exceeds MAX_OBEAN_LINES ({MAX_OBEAN_LINES}).")
-        if not lines or not lines[0].strip().startswith("#@obean version=1"):
-            errors.append("candidate.obean: must begin with '#@obean version=1' header.")
-        m = _SBEAN_FORBIDDEN_RE.search(text)
-        if m:
-            errors.append(f"candidate.obean: forbidden unsafe token {m.group(0)!r} rejected.")
+    lines = text.splitlines()
+    if len(lines) > MAX_SBEAN_LINES:
+        errors.append(f"candidate.sbean: exceeds MAX_SBEAN_LINES ({MAX_SBEAN_LINES}).")
+    if not lines:
+        errors.append("candidate.sbean: empty file rejected.")
+        return None, None, None
+
+    hdr_match = _SBEAN_HEADER_VERSION_RE.fullmatch(lines[0].strip())
+    if not hdr_match:
+        errors.append(
+            "candidate.sbean: must begin with '#@sbean version=1' or '#@sbean version=2' header."
+        )
+        return None, None, None
+    sbean_version = int(hdr_match.group(1))
+    allowed_kinds = _ALLOWED_SBEAN_KINDS_V2 if sbean_version == 2 else _ALLOWED_SBEAN_KINDS_V1
+
+    # Extract #@kind / optional #@case directives (reject duplicates) and reject raw JSON.
+    sbean_kind: str | None = None
+    seen_kind = False
+    case_id: str | None = None
+    seen_case = False
+    first_body_line: str | None = None
+    for idx, ln in enumerate(lines[1:], start=2):
+        stripped = ln.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#@kind"):
+            km = _SBEAN_KIND_HEADER_RE.fullmatch(stripped)
+            if not km:
+                errors.append(f"candidate.sbean:{idx}: malformed '#@kind' directive.")
+            elif seen_kind:
+                errors.append(f"candidate.sbean:{idx}: duplicate '#@kind' directive.")
+            elif km.group(1) not in allowed_kinds:
+                errors.append(
+                    f"candidate.sbean:{idx}: unsupported #@kind {km.group(1)!r} for version={sbean_version} "
+                    f"(allowed: {sorted(allowed_kinds)})."
+                )
+            else:
+                seen_kind = True
+                sbean_kind = km.group(1)
+            continue
+        if stripped.startswith("#@case"):
+            cm = _SBEAN_CASE_HEADER_RE.fullmatch(stripped)
+            if not cm:
+                errors.append(f"candidate.sbean:{idx}: malformed '#@case' directive.")
+            elif seen_case:
+                errors.append(f"candidate.sbean:{idx}: duplicate '#@case' directive.")
+            elif sbean_version == 1:
+                errors.append(f"candidate.sbean:{idx}: '#@case' directive requires '#@sbean version=2'.")
+            else:
+                seen_case = True
+                case_id = cm.group(1)
+            continue
+        if stripped.startswith("#@") or stripped.startswith("#") or stripped.startswith("//"):
+            continue
+        if first_body_line is None:
+            first_body_line = stripped
+
+    if not seen_kind:
+        errors.append("candidate.sbean: missing required '#@kind' directive.")
+
+    if first_body_line is None:
+        errors.append("candidate.sbean: missing program body.")
+    elif first_body_line[0] in ("{", "["):
+        errors.append("candidate.sbean: raw JSON disguised as .sbean is strictly rejected.")
+
+    m = _SBEAN_FORBIDDEN_RE.search(text)
+    if m:
+        errors.append(f"candidate.sbean: forbidden unsafe token {m.group(0)!r} rejected.")
+
+    return sbean_version, sbean_kind, case_id
 
 
 def _validate_notes(raw: bytes, *, errors: list[str]) -> None:
@@ -672,8 +732,8 @@ def screen_pr_files(
 
         _, race_seg, ver_seg, sub_id_seg, fname = parts
 
-        if not (ALGORITHM_RACE_RE.fullmatch(race_seg) or OPTIMISER_RACE_RE.fullmatch(race_seg)):
-            errors.append(f"{norm_path}: invalid race segment {race_seg!r}.")
+        if not ALGORITHM_RACE_RE.fullmatch(race_seg):
+            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^[A-Z][0-9]{{2}}$).")
         if not VERSION_SEG_RE.fullmatch(ver_seg):
             errors.append(f"{norm_path}: invalid version segment {ver_seg!r} (expected v<integer>).")
         if not SUBMISSION_ID_RE.fullmatch(sub_id_seg):
@@ -768,11 +828,21 @@ def screen_pr_files(
 
     track = parsed_meta.get("track") if isinstance(parsed_meta, dict) else ("optimiser" if is_optimiser_race else "algorithm")
 
+    sbean_version: int | None = None
+    sbean_kind: str | None = None
+    sbean_case_id: str | None = None
     if cand_name is not None:
         if cand_bytes is None:
             errors.append(f"{cand_name}: content bytes unavailable for screening.")
         elif len(cand_bytes) <= FILE_BYTE_LIMITS[cand_name]:
-            _validate_candidate_payload(cand_name, cand_bytes, track=track, errors=errors)
+            sbean_version, sbean_kind, sbean_case_id = _validate_candidate_payload(cand_name, cand_bytes, track=track, errors=errors)
+
+    meta_case_id = parsed_meta.get("case_id") if isinstance(parsed_meta, dict) else None
+    if meta_case_id is not None and sbean_case_id is not None and meta_case_id != sbean_case_id:
+        errors.append(
+            f"metadata.json: case_id {meta_case_id!r} does not match candidate.sbean #@case {sbean_case_id!r}."
+        )
+    resolved_case_id = sbean_case_id if sbean_case_id is not None else meta_case_id
 
     if "notes.md" in files_by_name:
         notes_entry = files_by_name["notes.md"]
@@ -786,8 +856,11 @@ def screen_pr_files(
         submission_dir=sub_dir,
         race_id=path_race,
         spec_version=path_spec_ver if path_spec_ver > 0 else None,
+        case_id=resolved_case_id,
+        sbean_version=sbean_version,
+        sbean_kind=sbean_kind,
         submission_id=path_sub_id,
-        track=track if track in ("algorithm", "optimiser") else None,
+        track=track if track == "algorithm" else None,
         candidate_file=cand_name,
         candidate_sha256=cand_sha,
         metadata=parsed_meta,

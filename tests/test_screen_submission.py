@@ -74,27 +74,65 @@ class TestScreenSubmission(unittest.TestCase):
         ]
         res = screener.screen_pr_files(files)
         self.assertTrue(res.ok, res.errors)
+        d = res.to_dict()
         self.assertEqual(res.race_id, "M03")
         self.assertEqual(res.spec_version, 1)
+        self.assertEqual(d["sbean_version"], 1)
+        self.assertEqual(d["sbean_kind"], "bean")
+        self.assertIsNone(d["case_id"])
+        self.assertEqual(d["authorship_mode"], "ai_assisted")
         self.assertEqual(res.candidate_sha256, _sha256(self.sbean_bytes))
 
-    def test_valid_plan_json_submission_passes(self) -> None:
-        meta = _make_metadata(
+    def test_valid_sbean_v2_n03_and_o02_pass(self) -> None:
+        eng_root = REPO_ROOT.parent / "race-to-zero-engine"
+        if not eng_root.is_dir():
+            self.skipTest("Sibling race-to-zero-engine checkout unavailable.")
+        if str(eng_root) not in sys.path:
+            sys.path.insert(0, str(eng_root))
+        from checkers.bean import sbean as eng_sbean
+
+        for race_id, spec_ver, case_id, sub_id, text in (
+            ("N03", 2, "N03-1", "sub-n03-v2-001", eng_sbean.SAMPLE_SBEAN_N03_V2),
+            ("O02", 1, "O02-1", "sub-o02-v1-001", eng_sbean.SAMPLE_SBEAN_O02_V1),
+        ):
+            raw = text.encode("utf-8")
+            meta = _make_metadata(
+                race_id=race_id,
+                spec_version=spec_ver,
+                submission_id=sub_id,
+                case_id=case_id,
+                candidate_file="candidate.sbean",
+                candidate_bytes=raw,
+            )
+            prefix = f"submissions/{race_id}/v{spec_ver}/{sub_id}"
+            res = screener.screen_pr_files([
+                screener.PRFileEntry(f"{prefix}/candidate.sbean", content_bytes=raw),
+                screener.PRFileEntry(f"{prefix}/metadata.json", content_bytes=_json_bytes(meta)),
+            ])
+            self.assertTrue(res.ok, res.errors)
+            d = res.to_dict()
+            self.assertEqual(d["sbean_version"], 2)
+            self.assertEqual(d["sbean_kind"], "alg")
+            self.assertEqual(d["case_id"], case_id)
+            self.assertEqual(d["authorship_mode"], "ai_assisted")
+
+    def test_rejects_legacy_plan_json_obean_and_raw_formats(self) -> None:
+        # 1. Legacy plan.json rejected
+        meta_plan = _make_metadata(
             race_id="N03",
             spec_version=2,
             submission_id="sub-n03-002",
             candidate_file="plan.json",
             candidate_bytes=self.plan_bytes,
         )
-        files = [
+        res_plan = screener.screen_pr_files([
             screener.PRFileEntry("submissions/N03/v2/sub-n03-002/plan.json", content_bytes=self.plan_bytes),
-            screener.PRFileEntry("submissions/N03/v2/sub-n03-002/metadata.json", content_bytes=_json_bytes(meta)),
-        ]
-        res = screener.screen_pr_files(files)
-        self.assertTrue(res.ok, res.errors)
+            screener.PRFileEntry("submissions/N03/v2/sub-n03-002/metadata.json", content_bytes=_json_bytes(meta_plan)),
+        ])
+        self.assertFalse(res_plan.ok)
 
-    def test_valid_obean_in_optimiser_track_passes(self) -> None:
-        meta = _make_metadata(
+        # 2. .obean rejected even in OPT-* track
+        meta_opt = _make_metadata(
             race_id="OPT-SEARCH",
             spec_version=1,
             submission_id="opt-sub-001",
@@ -102,27 +140,64 @@ class TestScreenSubmission(unittest.TestCase):
             candidate_file="candidate.obean",
             candidate_bytes=self.obean_bytes,
         )
-        files = [
+        res_opt = screener.screen_pr_files([
             screener.PRFileEntry("submissions/OPT-SEARCH/v1/opt-sub-001/candidate.obean", content_bytes=self.obean_bytes),
-            screener.PRFileEntry("submissions/OPT-SEARCH/v1/opt-sub-001/metadata.json", content_bytes=_json_bytes(meta)),
-        ]
-        res = screener.screen_pr_files(files)
-        self.assertTrue(res.ok, res.errors)
+            screener.PRFileEntry("submissions/OPT-SEARCH/v1/opt-sub-001/metadata.json", content_bytes=_json_bytes(meta_opt)),
+        ])
+        self.assertFalse(res_opt.ok)
 
-    def test_rejects_obean_outside_optimiser_track(self) -> None:
-        meta = _make_metadata(
-            race_id="M03",
-            track="algorithm",
-            candidate_file="candidate.obean",
-            candidate_bytes=self.obean_bytes,
-        )
-        files = [
-            screener.PRFileEntry("submissions/M03/v1/sub-test-001/candidate.obean", content_bytes=self.obean_bytes),
-            screener.PRFileEntry("submissions/M03/v1/sub-test-001/metadata.json", content_bytes=_json_bytes(meta)),
+        # 3. Raw .bean, .cbean, .gbean, .lean, .py, .cu rejected
+        for fname in ("candidate.bean", "candidate.cbean", "candidate.gbean", "proof.lean", "run.py", "kernel.cu"):
+            raw = b"dummy content\n"
+            m = _make_metadata(candidate_file=fname, candidate_bytes=raw)
+            res = screener.screen_pr_files([
+                screener.PRFileEntry(f"submissions/M03/v1/sub-test-001/{fname}", content_bytes=raw),
+                screener.PRFileEntry("submissions/M03/v1/sub-test-001/metadata.json", content_bytes=_json_bytes(m)),
+            ])
+            self.assertFalse(res.ok, f"Expected rejection for {fname}")
+
+        # 4. Disguised JSON, BOM, missing/duplicate/malformed headers, #@case on v1, case mismatch, forbidden tokens
+        bad_payloads = [
+            ("json-as-sbean", b'#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\n{"order":[0]}\n'),
+            ("utf8-bom", b"\xef\xbb\xbf" + self.sbean_bytes),
+            ("missing-kind", b"#@sbean version=2\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\nalg a {}\n"),
+            ("dup-kind", b"#@sbean version=2\n#@kind alg\n#@kind bean\n#@race N03\n#@spec_version 2\n#@parent baseline\nalg a {}\n"),
+            ("bad-kind-v1", b"#@sbean version=1\n#@kind alg\n#@race N03\n#@spec_version 2\n#@parent baseline\nalg a {}\n"),
+            ("dup-case", b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@case N03-2\n#@parent baseline\nalg a {}\n"),
+            ("malformed-case", b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case ../bad\n#@parent baseline\nalg a {}\n"),
+            ("case-on-v1", b"#@sbean version=1\n#@kind bean\n#@race M03\n#@spec_version 1\n#@case M03-1\n#@parent none\nbean b() -> () {}\n"),
+            ("tok-oracle", b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\nalg a { oracle x; }\n"),
+            ("tok-assume", b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\nalg a { assume true; }\n"),
+            ("tok-include", b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\n#include <stdio.h>\n"),
         ]
-        res = screener.screen_pr_files(files)
-        self.assertFalse(res.ok)
-        self.assertTrue(any("optimiser" in e.lower() or "obean" in e.lower() for e in res.errors))
+        for label, payload in bad_payloads:
+            m = _make_metadata(candidate_bytes=payload)
+            res = screener.screen_pr_files([
+                screener.PRFileEntry("submissions/M03/v1/sub-test-001/candidate.sbean", content_bytes=payload),
+                screener.PRFileEntry("submissions/M03/v1/sub-test-001/metadata.json", content_bytes=_json_bytes(m)),
+            ])
+            self.assertFalse(res.ok, f"Expected rejection for {label}")
+
+        # 5. metadata.json case_id mismatch vs #@case rejected
+        v2_raw = (
+            b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n"
+            b"#@case N03-1\n#@parent baseline\nalg n03_a {\n"
+            b"  perm row_order[2] = [1, 0];\n"
+            b"  schedule s(rows: 2) { visit row_order; restore identity; }\n}\n"
+        )
+        m_mismatch = _make_metadata(
+            race_id="N03",
+            spec_version=2,
+            submission_id="sub-n03-mismatch",
+            case_id="N03-2",
+            candidate_bytes=v2_raw,
+        )
+        res_mismatch = screener.screen_pr_files([
+            screener.PRFileEntry("submissions/N03/v2/sub-n03-mismatch/candidate.sbean", content_bytes=v2_raw),
+            screener.PRFileEntry("submissions/N03/v2/sub-n03-mismatch/metadata.json", content_bytes=_json_bytes(m_mismatch)),
+        ])
+        self.assertFalse(res_mismatch.ok)
+        self.assertTrue(any("case_id" in e for e in res_mismatch.errors), res_mismatch.errors)
 
     def test_rejects_executable_scripts_binaries_and_modes(self) -> None:
         meta = _make_metadata(candidate_bytes=self.sbean_bytes)
@@ -175,6 +250,8 @@ class TestScreenSubmission(unittest.TestCase):
 
         for bad_path in (
             ".github/workflows/ci.yml",
+            "assets/mark.svg",
+            "assets/evil.svg",
             "scripts/screen_submission.py",
             "schemas/submission-metadata.schema.json",
             "CODEOWNERS",
@@ -325,6 +402,29 @@ class TestScreenSubmission(unittest.TestCase):
             self.assertIn(flag, job2)
         # L-16: PR comment sanitizes reason/fields.
         self.assertIn("sanitize_comment_text", job2)
+        # OpenSSL 3.5.10 cached source build (zero $CONDA dependency, SHA-256 verified).
+        self.assertNotIn("$CONDA", vp_active)
+        self.assertIn("809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03", job2)
+        self.assertIn("./config --prefix=/opt/rtz-openssl", job2)
+        self.assertNotIn("./Configure", job2)
+        self.assertIn("actions/cache@5a3ec84eff668545956fd18022155c47e93e2684", job2)
+        # Dispatch-before-merge order and immutable repo ID trust guards (1515721584 / 1515109377).
+        self.assertLess(job2.index("publish-competition-data.yml/dispatches"), job2.index('"gh", "pr", "merge"'))
+        self.assertIn("repository: race-to-zero/race-to-zero-engine", job1)
+        self.assertIn("repository: race-to-zero/race-to-zero-engine", job2)
+        self.assertNotIn("repository: race-to-zero/open-algorithm-agents", vp_active)
+        self.assertIn("1515721584", job1)
+        self.assertIn("1515109377", job1)
+        self.assertIn("1515721584", job2)
+        self.assertIn("1515109377", job2)
+        # Safe Bean cutover & rejection_category surfacing & non-zero exit when accepted is False.
+        self.assertIn("source_kind", job2)
+        self.assertIn("canonical_sbean_sha256", job2)
+        self.assertIn("lowered_ir_sha256", job2)
+        self.assertIn("rejection_category", job2)
+        self.assertIn("search_space_status", job2)
+        self.assertIn("if not accepted:", job2)
+        self.assertIn("raise SystemExit", job2)
         screen = (wf_dir / "screen-submission.yml").read_text(encoding="utf-8")
         self.assertIn("github.event.pull_request.base.sha", screen)
         # H-06 regression: ci.yml must never run on pull_request (no untrusted PR checkout/test exec).
@@ -339,25 +439,45 @@ class TestScreenSubmission(unittest.TestCase):
         import tempfile
         import run_pr_verification as rpv
 
-        eng_root = REPO_ROOT.parent / "open-algorithm-agents"
+        eng_root = REPO_ROOT.parent / "race-to-zero-engine"
         if not eng_root.is_dir():
-            self.skipTest("Sibling open-algorithm-agents checkout unavailable.")
+            self.skipTest("Sibling race-to-zero-engine checkout unavailable.")
 
         with tempfile.TemporaryDirectory(prefix="rtz_rpv_") as td:
             td_path = Path(td)
             # 1. Fail closed when race is not open (e.g. M03 gm-held draft).
-            bad_bytes = b'{"race_id":"n03-competitive-v2","spec_version":2,"plan":{"case_id":"N03-1","order":[0,0]}}\n'
+            bad_sbean = (
+                b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n"
+                b"#@case N03-1\n#@parent baseline\nalg n03_bad {\n"
+                b"  perm row_order[16] = [0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];\n"
+                b"  schedule s(rows: 16) { visit row_order; restore identity; }\n}\n"
+            )
             cand_dir = td_path / "cand"
             cand_dir.mkdir()
-            (cand_dir / "plan.json").write_bytes(bad_bytes)
+            (cand_dir / "candidate.sbean").write_bytes(bad_sbean)
+            (cand_dir / "metadata.json").write_bytes(_json_bytes({
+                "schema_version": "rtz-submission-metadata-v1",
+                "race_id": "N03",
+                "spec_version": 2,
+                "case_id": "N03-1",
+                "submission_id": "sub-n03-bad",
+                "track": "algorithm",
+                "candidate_file": "candidate.sbean",
+                "candidate_sha256": _sha256(bad_sbean),
+                "parent_id": "baseline",
+                "contract_sha256": None,
+                "authorship_mode": "ai_assisted",
+                "unpaid_ack": True,
+                "contribution_consent": True,
+            }))
             closed_report = {
                 "ok": True,
                 "race_id": "M03",
                 "spec_version": 1,
                 "submission_id": "sub-m03",
                 "submission_dir": "submissions/M03/v1/sub-m03",
-                "candidate_file": "plan.json",
-                "candidate_sha256": _sha256(bad_bytes),
+                "candidate_file": "candidate.sbean",
+                "candidate_sha256": _sha256(bad_sbean),
             }
             res_closed = rpv.run_verify(
                 verifier_root=eng_root,
@@ -371,13 +491,16 @@ class TestScreenSubmission(unittest.TestCase):
             self.assertFalse(res_closed["accepted"])
             self.assertFalse(res_closed["strict_improvement"])
 
-            # 2. Synthetic open-snapshot verifier root proves invalid math fails closed.
+            # 2. Synthetic open-snapshot verifier root proves invalid .sbean fails closed with categories.
             fake_root = td_path / "ver_root"
             (fake_root / "snapshots" / "public").mkdir(parents=True)
             (fake_root / "snapshots" / "public" / "snapshot.json").write_text(
                 json.dumps({
                     "intake_paused": False,
-                    "open_races": [{"id": "N03", "spec_version": 2, "status": "open"}],
+                    "open_races": [
+                        {"id": "N03", "spec_version": 2, "status": "open"},
+                        {"id": "O02", "spec_version": 1, "status": "open"},
+                    ],
                     "entries": [],
                 }),
                 encoding="utf-8",
@@ -388,26 +511,124 @@ class TestScreenSubmission(unittest.TestCase):
             (fake_root / "transparency").symlink_to(eng_root / "transparency")
             (fake_root / "security").symlink_to(eng_root / "security")
 
-            n03_bad_report = {
-                "ok": True,
-                "race_id": "N03",
-                "spec_version": 2,
-                "submission_id": "sub-n03-bad",
-                "submission_dir": "submissions/N03/v2/sub-n03-bad",
-                "candidate_file": "plan.json",
-                "candidate_sha256": _sha256(bad_bytes),
-            }
-            res_bad = rpv.run_verify(
-                verifier_root=fake_root,
-                screen_report=n03_bad_report,
-                candidate_dir=cand_dir,
-                pr_number=8,
-                pr_head_sha="a" * 40,
-                verifier_commit_sha="b" * 40,
-                replay_lean=False,
-            )
+            def _verify_payload(race_id: str, spec_ver: int, cand_file: str, raw: bytes, case_id: str | None = None, pr_num: int = 8) -> dict:
+                d = td_path / f"cand_{pr_num}"
+                d.mkdir(exist_ok=True)
+                (d / cand_file).write_bytes(raw)
+                meta = {
+                    "schema_version": "rtz-submission-metadata-v1",
+                    "race_id": race_id,
+                    "spec_version": spec_ver,
+                    "submission_id": f"sub-{race_id.lower()}-{pr_num}",
+                    "track": "algorithm",
+                    "candidate_file": cand_file,
+                    "candidate_sha256": _sha256(raw),
+                    "parent_id": "baseline",
+                    "contract_sha256": None,
+                    "authorship_mode": "ai_assisted",
+                    "unpaid_ack": True,
+                    "contribution_consent": True,
+                }
+                if case_id is not None:
+                    meta["case_id"] = case_id
+                (d / "metadata.json").write_bytes(_json_bytes(meta))
+                rep = {
+                    "ok": True,
+                    "race_id": race_id,
+                    "spec_version": spec_ver,
+                    "case_id": case_id,
+                    "submission_id": f"sub-{race_id.lower()}-{pr_num}",
+                    "submission_dir": f"submissions/{race_id}/v{spec_ver}/sub-{race_id.lower()}-{pr_num}",
+                    "authorship_mode": "ai_assisted",
+                    "candidate_file": cand_file,
+                    "candidate_sha256": _sha256(raw),
+                }
+                return rpv.run_verify(
+                    verifier_root=fake_root,
+                    screen_report=rep,
+                    candidate_dir=d,
+                    pr_number=pr_num,
+                    pr_head_sha="a" * 40,
+                    verifier_commit_sha="b" * 40,
+                    replay_lean=False,
+                )
+
+            # 2a. Non-bijective N03 perm (duplicate index) -> invalid_syntax with line:col.
+            res_bad = _verify_payload("N03", 2, "candidate.sbean", bad_sbean, case_id="N03-1", pr_num=8)
             self.assertFalse(res_bad["accepted"])
             self.assertFalse(res_bad["strict_improvement"])
+            self.assertEqual(res_bad["source_kind"], "sbean")
+            self.assertEqual(res_bad["verifier_repo_id"], 1515109377)
+            self.assertEqual(res_bad["rejection_category"], "invalid_syntax")
+            self.assertIn("line ", res_bad["reason"])
+
+            # 2b. plan.json rejected by run_verify too.
+            res_plan = _verify_payload("N03", 2, "plan.json", self.plan_bytes, case_id="N03-1", pr_num=9)
+            self.assertFalse(res_plan["accepted"])
+            self.assertEqual(res_plan["rejection_category"], "invalid_syntax")
+
+            # 2c. JSON disguised as .sbean -> invalid_syntax.
+            json_as_sbean = b'#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n#@case N03-1\n#@parent baseline\n{"order":[0]}\n'
+            res_json = _verify_payload("N03", 2, "candidate.sbean", json_as_sbean, case_id="N03-1", pr_num=10)
+            self.assertFalse(res_json["accepted"])
+            self.assertEqual(res_json["rejection_category"], "invalid_syntax")
+
+            # 2d. Wrong restore in N03 -> mathematically_incorrect.
+            bad_restore = (
+                b"#@sbean version=2\n#@kind alg\n#@race N03\n#@spec_version 2\n"
+                b"#@case N03-1\n#@parent baseline\nalg n03_bad_restore {\n"
+                b"  perm row_order[16] = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];\n"
+                b"  schedule s(rows: 16) { visit row_order; restore row_order; }\n}\n"
+            )
+            res_restore = _verify_payload("N03", 2, "candidate.sbean", bad_restore, case_id="N03-1", pr_num=11)
+            self.assertFalse(res_restore["accepted"])
+            self.assertEqual(res_restore["rejection_category"], "mathematically_incorrect")
+
+            # 2e. Cyclic O02 cert DAG -> invalid_syntax.
+            cyclic_o02 = (
+                b"#@sbean version=2\n#@kind alg\n#@race O02\n#@spec_version 1\n"
+                b"#@case O02-1\n#@parent baseline\nalg o02_cyc {\n"
+                b"  network n(width: 16, top_k: 3) { cmp(0, 1); }\n"
+                b"  cert c {\n"
+                b"    merge a(left: a, right: a, top_k: 3) { cmp(0, 1); };\n"
+                b"    root a;\n  }\n}\n"
+            )
+            res_cyc = _verify_payload("O02", 1, "candidate.sbean", cyclic_o02, case_id="O02-1", pr_num=12)
+            self.assertFalse(res_cyc["accepted"])
+            self.assertEqual(res_cyc["rejection_category"], "invalid_syntax")
+
+            # 2f. Mismatched O02 cert vs network -> rejected (invalid_syntax or certificate_mismatch).
+            pr1_sbean = (FIXTURES_DIR / "real_prs" / "pr1" / "candidate.sbean").read_text(encoding="utf-8")
+            mismatched_o02 = pr1_sbean.replace("cmp(0, 1); cmp(2, 3);", "cmp(0, 2); cmp(1, 3);", 1).encode("utf-8")
+            res_mis = _verify_payload("O02", 1, "candidate.sbean", mismatched_o02, case_id="O02-1", pr_num=13)
+            self.assertFalse(res_mis["accepted"])
+            self.assertIn(res_mis["rejection_category"], ("invalid_syntax", "certificate_mismatch"))
+
+            # 2g. #@kind bound -> fails closed with lower_bound_verifier_disabled.
+            bound_sbean = (
+                b"#@sbean version=2\n#@kind bound\n#@race O02\n#@spec_version 1\n"
+                b"#@case O02-1\n#@parent none\nbound o02_lb {\n"
+                b"  strategy exhaustive_finite;\n"
+                b'  admissible_space "o02-v1-case1-networks";\n'
+                b"  lower_bound 30;\n"
+                b'  witness "none";\n}\n'
+            )
+            res_bound = _verify_payload("O02", 1, "candidate.sbean", bound_sbean, case_id="O02-1", pr_num=14)
+            self.assertFalse(res_bound["accepted"])
+            self.assertFalse(res_bound["strict_improvement"])
+            self.assertEqual(res_bound["rejection_category"], "lower_bound_verifier_disabled")
+
+            # 2h. Resource limit bomb (>4096 wires in O02 network) -> rejected.
+            bomb_wires = " ".join(f"cmp({i % 15}, {(i % 15) + 1});" for i in range(4100))
+            bomb_sbean = (
+                " #@sbean version=2".lstrip() + "\n#@kind alg\n#@race O02\n#@spec_version 1\n"
+                "#@case O02-1\n#@parent baseline\nalg o02_bomb {\n"
+                f"  network n(width: 16, top_k: 3) {{ {bomb_wires} }}\n"
+                "  cert c { leaf l(width: 4, top_k: 3) { cmp(0, 1); }; root l; }\n}\n"
+            ).encode("utf-8")
+            res_bomb = _verify_payload("O02", 1, "candidate.sbean", bomb_sbean, case_id="O02-1", pr_num=15)
+            self.assertFalse(res_bomb["accepted"])
+            self.assertIn(res_bomb["rejection_category"], ("resource_limit_exceeded", "invalid_syntax"))
 
             # 3. Hybrid Ed25519 + NIST FIPS 204 ML-DSA-65 sign/verify using ephemeral test keys.
             openssl_bin = Path("/home/hilbert/miniconda3/envs/racetozero/bin/openssl")
@@ -462,7 +683,10 @@ class TestScreenSubmission(unittest.TestCase):
                     {s["algorithm"] for s in signed["signature"]["signatures"]},
                     {"Ed25519", "ML-DSA-65"},
                 )
-                self.assertIn("submission_id=sub-n03-bad", signed["assumptions"])
+                self.assertEqual(signed["source_kind"], "sbean")
+                self.assertIn("submission_id=sub-n03-8", signed["assumptions"])
+                self.assertIn("verifier_repo_id=1515109377", signed["assumptions"])
+                self.assertIn("rejection_category=invalid_syntax", signed["assumptions"])
 
                 # H-08: pre-signing binding mismatches MUST fail closed BEFORE signing.
                 for bad_kw in (
@@ -591,7 +815,7 @@ class TestScreenSubmission(unittest.TestCase):
             mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
             mock.patch.object(screener, "_resolve_git_entry_mode", return_value=None),
         ):
-            res_unknown, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+            res_unknown, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
         self.assertFalse(res_unknown.ok)
         self.assertTrue(any("unknown" in e.lower() for e in res_unknown.errors), res_unknown.errors)
 
@@ -600,7 +824,7 @@ class TestScreenSubmission(unittest.TestCase):
             mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=True)),
             mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
         ):
-            res_dir, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+            res_dir, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
         self.assertFalse(res_dir.ok)
         self.assertTrue(any("already exists" in e.lower() for e in res_dir.errors), res_dir.errors)
 
@@ -609,8 +833,298 @@ class TestScreenSubmission(unittest.TestCase):
             mock.patch.object(screener, "_github_api_json", side_effect=_fake_api(base_dir_exists=False)),
             mock.patch.object(screener, "_resolve_git_entry_mode", return_value="100644"),
         ):
-            res_ok, _ = screener.fetch_and_screen_pr_api("race-to-zero/submissions", 1, "tok", expected_head_sha=head_sha)
+            res_ok, _ = screener.fetch_and_screen_pr_api("race-to-zero/open-algorithm-agents", 1, "tok", expected_head_sha=head_sha)
         self.assertTrue(res_ok.ok, res_ok.errors)
+
+
+    def test_real_pr1_and_pr2_case_incumbents_and_hybrid_receipt(self) -> None:
+        import os
+        import tempfile
+        import run_pr_verification as rpv
+
+        eng_root = REPO_ROOT.parent / "race-to-zero-engine"
+        if not eng_root.is_dir():
+            self.skipTest("Sibling race-to-zero-engine checkout unavailable.")
+
+        cases = [
+            (
+                1,
+                "0642beecc6b44194a82e8f4576ee49abdda78f86",
+                FIXTURES_DIR / "real_prs" / "pr1",
+                "o02-v1-case1-opt-35",
+                "O02-1",
+                42,
+                35,
+            ),
+            (
+                2,
+                "ce2d0f2db93e6f1c2b63c194d9a9b4777fcde994",
+                FIXTURES_DIR / "real_prs" / "pr2",
+                "o02-v1-case2-opt-102",
+                "O02-2",
+                145,
+                102,
+            ),
+        ]
+
+        with tempfile.TemporaryDirectory(prefix="rtz_real_prs_") as td:
+            td_path = Path(td)
+            fake_root = td_path / "ver_root"
+            (fake_root / "snapshots" / "public").mkdir(parents=True)
+            (fake_root / "snapshots" / "public" / "snapshot.json").write_text(
+                json.dumps({
+                    "intake_paused": False,
+                    "open_races": [{
+                        "id": "O02",
+                        "spec_version": 1,
+                        "status": "open",
+                        "cases": [
+                            {"case_id": "O02-1", "search_space_status": "open"},
+                            {"case_id": "O02-2", "search_space_status": "verifier_limited"},
+                        ],
+                    }],
+                    "entries": [],
+                }),
+                encoding="utf-8",
+            )
+            for sub in ("checkers", "challenges", "transparency", "security"):
+                (fake_root / sub).symlink_to(eng_root / sub)
+
+            openssl_bin = Path("/home/hilbert/miniconda3/envs/racetozero/bin/openssl")
+            old_path = os.environ.get("PATH", "")
+            if openssl_bin.is_file():
+                os.environ["PATH"] = f"{openssl_bin.parent}:{old_path}"
+            try:
+                ephem_kr = None
+                ed_priv = pq_priv = None
+                if openssl_bin.is_file():
+                    if str(eng_root) not in sys.path:
+                        sys.path.insert(0, str(eng_root))
+                    from transparency import signing as t_signing
+
+                    ed_priv, ed_pub = t_signing.generate_keypair(td_path / "k", "ephem-ed", algorithm=t_signing.ALG_ED25519)
+                    pq_priv, pq_pub = t_signing.generate_keypair(td_path / "k", "ephem-pq", algorithm=t_signing.ALG_ML_DSA_65)
+                    ephem_kr = td_path / "ephem-keyring.json"
+                    ephem_kr.write_text(json.dumps({
+                        "schema_version": "rtz-keyring-v1",
+                        "keys": [
+                            {
+                                "key_id": "ephem-ed",
+                                "algorithm": "Ed25519",
+                                "roles": ["verifier"],
+                                "status": "active",
+                                "public_key_pem": ed_pub.read_text(encoding="utf-8"),
+                            },
+                            {
+                                "key_id": "ephem-pq",
+                                "algorithm": "ML-DSA-65",
+                                "roles": ["verifier"],
+                                "status": "active",
+                                "public_key_pem": pq_pub.read_text(encoding="utf-8"),
+                            },
+                        ],
+                    }), encoding="utf-8")
+
+                for pr_num, head_sha, fx_dir, sub_id, case_id, exp_base, exp_cost in cases:
+                    orig_meta_b = (fx_dir / "metadata.json").read_bytes()
+                    plan_b = (fx_dir / "plan.json").read_bytes()
+                    sbean_b = (fx_dir / "candidate.sbean").read_bytes()
+                    notes_b = (fx_dir / "notes.md").read_bytes()
+                    prefix = f"submissions/O02/v1/{sub_id}"
+
+                    # Legacy plan.json PR #1/#2 submissions are now strictly rejected.
+                    legacy_screen = screener.screen_pr_files([
+                        screener.PRFileEntry(f"{prefix}/metadata.json", content_bytes=orig_meta_b),
+                        screener.PRFileEntry(f"{prefix}/plan.json", content_bytes=plan_b),
+                        screener.PRFileEntry(f"{prefix}/notes.md", content_bytes=notes_b),
+                    ])
+                    self.assertFalse(legacy_screen.ok)
+
+                    # Migrated native Safe Bean v2 candidate.sbean passes screening + verification.
+                    orig_meta = json.loads(orig_meta_b.decode("utf-8"))
+                    migrated_meta = {
+                        **orig_meta,
+                        "case_id": case_id,
+                        "candidate_file": "candidate.sbean",
+                        "candidate_sha256": _sha256(sbean_b),
+                    }
+                    migrated_meta_b = _json_bytes(migrated_meta)
+                    mig_dir = td_path / f"mig_pr{pr_num}"
+                    mig_dir.mkdir()
+                    (mig_dir / "candidate.sbean").write_bytes(sbean_b)
+                    (mig_dir / "metadata.json").write_bytes(migrated_meta_b)
+                    (mig_dir / "notes.md").write_bytes(notes_b)
+
+                    screen_res = screener.screen_pr_files([
+                        screener.PRFileEntry(f"{prefix}/metadata.json", content_bytes=migrated_meta_b),
+                        screener.PRFileEntry(f"{prefix}/candidate.sbean", content_bytes=sbean_b),
+                        screener.PRFileEntry(f"{prefix}/notes.md", content_bytes=notes_b),
+                    ])
+                    self.assertTrue(screen_res.ok, screen_res.errors)
+                    screen_dict = screen_res.to_dict()
+                    self.assertEqual(screen_dict["authorship_mode"], "ai_assisted")
+                    self.assertEqual(screen_dict["sbean_version"], 2)
+                    self.assertEqual(screen_dict["sbean_kind"], "alg")
+                    self.assertEqual(screen_dict["case_id"], case_id)
+
+                    v_res = rpv.run_verify(
+                        verifier_root=fake_root,
+                        screen_report=screen_dict,
+                        candidate_dir=mig_dir,
+                        pr_number=pr_num,
+                        pr_head_sha=head_sha,
+                        verifier_commit_sha="c" * 40,
+                        replay_lean=False,
+                    )
+                    self.assertTrue(v_res["accepted"], v_res)
+                    self.assertEqual(v_res["source_kind"], "sbean")
+                    self.assertEqual(v_res["verifier_repo_id"], 1515109377)
+                    self.assertEqual(
+                        v_res["search_space_status"],
+                        "open" if case_id == "O02-1" else "verifier_limited",
+                    )
+                    self.assertRegex(v_res["canonical_sbean_sha256"], r"^[0-9a-f]{64}$")
+                    self.assertRegex(v_res["lowered_ir_sha256"], r"^[0-9a-f]{64}$")
+                    self.assertIsNone(v_res["rejection_category"])
+                    self.assertEqual(v_res["case_id"], case_id)
+                    self.assertEqual(v_res["cost"], exp_cost)
+                    self.assertEqual(v_res["case_baseline_cost"], exp_base)
+                    self.assertNotEqual(v_res["incumbent_cost"], 663)
+                    self.assertEqual(v_res["incumbent_cost"], exp_cost)
+                    self.assertEqual(v_res["reference_incumbent_cost"], exp_cost)
+                    self.assertEqual(v_res["incumbent_source"], "verified_reference")
+                    self.assertFalse(v_res["strict_improvement"])
+                    self.assertFalse(v_res["all_cases_present"])
+                    self.assertEqual(v_res["authorship_mode"], "ai_assisted")
+                    self.assertFalse(v_res["matches_reference_plan"])
+                    self.assertIn("Ties existing verified_reference incumbent", v_res["reason"])
+                    self.assertIn(f"Must achieve < {exp_cost}", v_res["reason"])
+
+                    # Authorship mismatch between screen_report and metadata.json must fail closed.
+                    tampered_screen = {**screen_dict, "authorship_mode": "human"}
+                    with self.assertRaises(ValueError):
+                        rpv.run_verify(
+                            verifier_root=fake_root,
+                            screen_report=tampered_screen,
+                            candidate_dir=mig_dir,
+                            pr_number=pr_num,
+                            pr_head_sha=head_sha,
+                            verifier_commit_sha="c" * 40,
+                            replay_lean=False,
+                        )
+
+                    if ephem_kr is not None and ed_priv is not None and pq_priv is not None:
+                        signed = rpv.sign_verification_result(
+                            verifier_root=eng_root,
+                            verification_result=v_res,
+                            ed25519_key_pem=ed_priv.read_text(encoding="utf-8"),
+                            mldsa65_key_pem=pq_priv.read_text(encoding="utf-8"),
+                            keyring_path=ephem_kr,
+                            ed_key_id="ephem-ed",
+                            pq_key_id="ephem-pq",
+                            expected_pr_number=pr_num,
+                            expected_head_sha=head_sha,
+                            expected_verifier_sha="c" * 40,
+                            verify_against_keyring=True,
+                        )
+                        self.assertEqual(signed["signature"]["algorithm"], "hybrid-ed25519-ml-dsa-65")
+                        self.assertEqual(signed["source_kind"], "sbean")
+                        assumptions = signed["assumptions"]
+                        for expected_item in (
+                            f"case_id={case_id}",
+                            f"case_baseline_cost={exp_base}",
+                            "incumbent_source=verified_reference",
+                            "all_cases_present=False",
+                            "authorship_mode=ai_assisted",
+                            "verifier_repo_id=1515109377",
+                            f"canonical_sbean_sha256={v_res['canonical_sbean_sha256']}",
+                            f"lowered_ir_sha256={v_res['lowered_ir_sha256']}",
+                            "rejection_category=None",
+                        ):
+                            self.assertIn(expected_item, assumptions)
+            finally:
+                os.environ["PATH"] = old_path
+
+    def test_cert_free_o02_alg_allowed_and_incorrect_rejected(self) -> None:
+        import tempfile
+        import run_pr_verification as rpv
+
+        eng_root = REPO_ROOT.parent / "race-to-zero-engine"
+        if not eng_root.is_dir():
+            self.skipTest("Sibling race-to-zero-engine checkout unavailable.")
+        if str(eng_root) not in sys.path:
+            sys.path.insert(0, str(eng_root))
+        from checkers.bean import sbean as eng_sbean
+
+        valid_nocert = (eng_sbean.SAMPLE_SBEAN_O02_V1.split("  cert topk_cert")[0] + "}\n").encode("utf-8")
+        invalid_nocert = (
+            b"#@sbean version=2\n#@kind alg\n#@race O02\n#@spec_version 1\n"
+            b"#@case O02-1\n#@parent baseline\nalg o02_tiny_bad {\n"
+            b"  network topk_net(width: 16, top_k: 3) {\n    cmp(0, 1);\n  }\n}\n"
+        )
+
+        with tempfile.TemporaryDirectory(prefix="rtz_nocert_") as td:
+            td_path = Path(td)
+            fake_root = td_path / "ver_root"
+            (fake_root / "snapshots" / "public").mkdir(parents=True)
+            (fake_root / "snapshots" / "public" / "snapshot.json").write_text(
+                json.dumps({
+                    "intake_paused": False,
+                    "open_races": [{
+                        "id": "O02",
+                        "spec_version": 1,
+                        "status": "open",
+                        "cases": [{"case_id": "O02-1", "search_space_status": "open"}],
+                    }],
+                    "entries": [],
+                }),
+                encoding="utf-8",
+            )
+            for sub in ("checkers", "challenges", "transparency", "security"):
+                (fake_root / sub).symlink_to(eng_root / sub)
+
+            for idx, (raw, exp_accepted, exp_rej) in enumerate(
+                ((valid_nocert, True, None), (invalid_nocert, False, "mathematically_incorrect")),
+                start=21,
+            ):
+                sub_id = f"sub-o02-nocert-{idx}"
+                meta = _make_metadata(
+                    race_id="O02",
+                    spec_version=1,
+                    submission_id=sub_id,
+                    case_id="O02-1",
+                    candidate_file="candidate.sbean",
+                    candidate_bytes=raw,
+                )
+                meta_b = _json_bytes(meta)
+                prefix = f"submissions/O02/v1/{sub_id}"
+                sres = screener.screen_pr_files([
+                    screener.PRFileEntry(f"{prefix}/candidate.sbean", content_bytes=raw),
+                    screener.PRFileEntry(f"{prefix}/metadata.json", content_bytes=meta_b),
+                ])
+                self.assertTrue(sres.ok, sres.errors)
+
+                d = td_path / f"c_{idx}"
+                d.mkdir()
+                (d / "candidate.sbean").write_bytes(raw)
+                (d / "metadata.json").write_bytes(meta_b)
+                vres = rpv.run_verify(
+                    verifier_root=fake_root,
+                    screen_report=sres.to_dict(),
+                    candidate_dir=d,
+                    pr_number=idx,
+                    pr_head_sha="a" * 40,
+                    verifier_commit_sha="d" * 40,
+                    replay_lean=False,
+                )
+                self.assertEqual(vres["accepted"], exp_accepted, vres)
+                self.assertEqual(vres["rejection_category"], exp_rej, vres)
+                self.assertEqual(vres["search_space_status"], "open")
+                self.assertEqual(vres["source_kind"], "sbean")
+                if exp_accepted:
+                    self.assertEqual(vres["cost"], 35)
+                else:
+                    self.assertIn("counterexample", str(vres["reason"]).lower())
 
 
 if __name__ == "__main__":
