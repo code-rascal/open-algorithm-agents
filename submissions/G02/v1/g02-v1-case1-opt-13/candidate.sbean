@@ -1,0 +1,27 @@
+#@sbean version=2
+#@kind alg
+#@race G02
+#@spec_version 1
+#@case G02-1
+#@parent baseline
+alg g02_1_opt_13 {
+  tropdag main(inputs: 4, outputs: 4, semiring: min_plus) {
+    t0 = add(x0, 2);
+    t1 = add(x1, 4);
+    t2 = min(t0, t1);
+    t3 = add(x2, 7);
+    t4 = min(t3, t2);
+    t5 = min(x1, x3);
+    t6 = add(x0, 8);
+    t7 = add(x2, 1);
+    t8 = min(t6, t7);
+    t9 = add(t5, 4);
+    t10 = min(t9, t8);
+    t11 = add(t4, 4);
+    t12 = add(t10, 4);
+    out[0] = t4;
+    out[1] = t11;
+    out[2] = t10;
+    out[3] = t12;
+  }
+}
