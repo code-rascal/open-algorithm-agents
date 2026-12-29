@@ -62,8 +62,30 @@ class TestScreenSubmission(unittest.TestCase):
         self.obean_bytes = (FIXTURES_DIR / "valid_opt.obean").read_bytes()
 
     def test_repo_submissions_dir_has_no_fake_entries(self) -> None:
-        entries = sorted(p.name for p in (REPO_ROOT / "submissions").iterdir())
-        self.assertEqual(entries, ["README.md"])
+        sub_root = REPO_ROOT / "submissions"
+        entries = sorted(p.name for p in sub_root.iterdir())
+        self.assertIn("README.md", entries)
+        allowed_files = {"candidate.sbean", "metadata.json", "notes.md"}
+        for entry in entries:
+            if entry == "README.md":
+                continue
+            self.assertRegex(entry, r"^[A-Z]+[0-9]+$", f"Unexpected submissions entry: {entry}")
+            race_dir = sub_root / entry
+            self.assertTrue(race_dir.is_dir(), f"Expected directory for race {entry}")
+            for ver_dir in sorted(race_dir.iterdir()):
+                self.assertRegex(ver_dir.name, r"^v[1-9][0-9]*$", f"Bad version dir: {ver_dir}")
+                self.assertTrue(ver_dir.is_dir())
+                for sub_dir in sorted(ver_dir.iterdir()):
+                    self.assertTrue(sub_dir.is_dir(), f"Unexpected file in {ver_dir}: {sub_dir}")
+                    self.assertNotIn("fake", sub_dir.name.lower())
+                    self.assertNotIn("sample", sub_dir.name.lower())
+                    self.assertNotIn("dummy", sub_dir.name.lower())
+                    names = {f.name for f in sub_dir.iterdir()}
+                    self.assertIn("candidate.sbean", names, f"Missing candidate.sbean in {sub_dir}")
+                    self.assertIn("metadata.json", names, f"Missing metadata.json in {sub_dir}")
+                    self.assertTrue(names.issubset(allowed_files), f"Unexpected files in {sub_dir}: {names}")
+                    for f in sub_dir.iterdir():
+                        self.assertTrue(f.is_file() and not f.is_symlink(), f"Non-regular file: {f}")
 
     def test_valid_sbean_submission_passes(self) -> None:
         meta = _make_metadata(candidate_bytes=self.sbean_bytes)
@@ -363,7 +385,10 @@ class TestScreenSubmission(unittest.TestCase):
     def test_workflows_are_sha_pinned_and_safe(self) -> None:
         wf_dir = REPO_ROOT / ".github" / "workflows"
         wf_files = sorted(wf_dir.glob("*.yml"))
-        self.assertEqual([p.name for p in wf_files], ["ci.yml", "screen-submission.yml", "verify-and-publish.yml"])
+        self.assertEqual(
+            [p.name for p in wf_files],
+            ["ci.yml", "screen-submission.yml", "sweep-open-prs.yml", "verify-and-publish.yml"],
+        )
         import re
 
         for wf in wf_files:
@@ -391,7 +416,7 @@ class TestScreenSubmission(unittest.TestCase):
         self.assertNotIn("RTZ_PUBLISHER_APP_PRIVATE_KEY", job1)
         self.assertIn("RTZ_VERIFIER_ED25519_PRIVATE_KEY_PEM", job2)
         self.assertIn("issues: write", job2)
-        self.assertIn("publish-submission-gate", job2)
+        self.assertIn("publish-submission-pr-", job2)
         self.assertIn("GH_REVIEW_MERGE_TOKEN", job2)
         self.assertIn("competition-data", job1)
         self.assertIn("competition-data", job2)

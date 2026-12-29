@@ -552,6 +552,76 @@ class TestMergeAndDispatchGate(unittest.TestCase):
             self.assertFalse(outcome["issue_comment_posted"])
             self.assertEqual(events, ["comment", "dispatch"])
 
+    def test_retries_unknown_mergeability_and_transient_base_modified(self) -> None:
+        self._skip_if_no_pq()
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            res = _base_result()
+            signed, kr_obj, kr_path = _sign_hybrid(td_p, res)
+            vroot = _make_verifier_root(td_p, keyring_obj=kr_obj)
+            pr_gets = 0
+            approve_calls = 0
+            merge_calls = 0
+            sleeps: list[float] = []
+
+            def fake_http(method: str, url: str, _token: str, payload=None, **_kw):
+                nonlocal pr_gets, approve_calls
+                if method == "GET" and url.endswith("/pulls/74"):
+                    pr_gets += 1
+                    if pr_gets == 1:
+                        body = _pr_payload()
+                        body["mergeable_state"] = "unknown"
+                        return 200, body
+                    if merge_calls >= 2:
+                        return 200, _pr_payload(state="closed", merged=True, merge_sha=MERGE_SHA)
+                    body = _pr_payload()
+                    body["mergeable_state"] = "clean"
+                    return 200, body
+                if method == "GET" and "/pulls/74/files" in url:
+                    return 200, _data_files()
+                if method == "POST" and url.endswith("/pulls/74/reviews"):
+                    approve_calls += 1
+                    return 200, {"id": 99}
+                if method == "GET" and "/issues/4/comments" in url:
+                    return 200, []
+                if method == "POST" and url.endswith("/issues/4/comments"):
+                    return 201, {"id": 100}
+                if method == "POST" and url.endswith("/publish-competition-data.yml/dispatches"):
+                    return 204, None
+                raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+            def fake_cmd(args, **_kw):
+                nonlocal merge_calls
+                if args[:3] == ["gh", "pr", "merge"]:
+                    merge_calls += 1
+                    if merge_calls == 1:
+                        raise subprocess.CalledProcessError(
+                            1, args, output="", stderr="HTTP 405: Base branch was modified. Review and try the merge again."
+                        )
+                return subprocess.CompletedProcess(args, 0, "", "")
+
+            rc, outcome = gate.run_publish_gate(
+                repo="race-to-zero/open-algorithm-agents",
+                pr_number="74",
+                expected_head=HEAD_SHA,
+                verifier_root=vroot,
+                res=res,
+                signed=signed,
+                gh_token=GH_SECRET,
+                reviewer_token=REV_SECRET,
+                dispatch_token=DISP_SECRET,
+                keyring_path=kr_path,
+                http_fn=fake_http,
+                run_cmd=fake_cmd,
+                sleep_fn=sleeps.append,
+                retry_delays=(1.0, 2.0, 3.0),
+            )
+            self.assertEqual(rc, 0, outcome)
+            self.assertEqual(approve_calls, 1)
+            self.assertEqual(merge_calls, 2)
+            self.assertEqual(sleeps, [1.0, 2.0])
+            self.assertTrue(outcome["dispatched"])
+
 
 if __name__ == "__main__":
     unittest.main()

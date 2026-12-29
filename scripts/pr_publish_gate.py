@@ -35,6 +35,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from typing import Any, Callable, Mapping, Sequence
 import urllib.error
 import urllib.request
@@ -618,6 +619,22 @@ def _receipt_sha256(signed: Mapping[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _is_transient_merge_error(exc: subprocess.CalledProcessError) -> bool:
+    detail = f"{exc.stderr or ''} {exc.stdout or ''}".lower()
+    transient_markers = (
+        "base branch was modified",
+        "merge conflict",
+        "not mergeable",
+        "try again",
+        "http 405",
+        "http 409",
+        "http 502",
+        "http 503",
+        "http 504",
+    )
+    return any(marker in detail for marker in transient_markers)
+
+
 def run_publish_gate(
     *,
     repo: str,
@@ -633,6 +650,8 @@ def run_publish_gate(
     http_fn: Callable[..., tuple[int, Any]] = _http_json,
     run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     check_live_incumbent: bool = True,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    retry_delays: Sequence[float] = (3.0, 6.0, 10.0),
 ) -> tuple[int, dict[str, Any]]:
     """Execute full fail-closed gate: verify receipt+live state -> App approve & merge -> post updates -> dispatch."""
     expected_head_low = expected_head.strip().lower()
@@ -643,24 +662,6 @@ def run_publish_gate(
     if not _SHA40_RE.fullmatch(expected_head_low):
         raise ValueError(f"Invalid expected_head_sha: {expected_head!r}.")
 
-    # 1. Fetch live PR state & changed files from GitHub API.
-    _, live_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", gh_token)
-    if not isinstance(live_pr, Mapping):
-        raise RuntimeError("Unexpected GitHub PR API response.")
-    live_pr_files = _fetch_pr_files(repo, str(pr_number), gh_token, http_fn)
-
-    # 2. Evaluate all 14 eligibility predicates (incl. independent PQ signature verification).
-    report = evaluate_eligibility(
-        res=res,
-        signed=signed,
-        pr_number=pr_number,
-        expected_head=expected_head_low,
-        live_pr=live_pr,
-        live_pr_files=live_pr_files,
-        verifier_root=verifier_root,
-        keyring_path=keyring_path,
-        check_live_incumbent=check_live_incumbent,
-    )
     issue_num = res.get("research_issue_number")
     if not isinstance(issue_num, int) or isinstance(issue_num, bool) or issue_num < 1:
         issue_num = rpv.lookup_research_issue_number(
@@ -674,93 +675,133 @@ def run_publish_gate(
         env = {**os.environ, "GH_TOKEN": token_for_gh}
         run_cmd(["gh", "pr", "comment", str(pr_number), "--repo", repo, "--body", body], check=True, env=env)
 
-    # Case A: Not eligible (invalid math, bad signature, mixed PR, tie, duplicate sbean, stale incumbent/head, etc.)
-    if not report["eligible"]:
-        _post_pr_comment(
-            _format_verification_comment(
-                res=res,
-                signed=signed,
-                report=report,
-                issue_num=issue_num,
-                status_note="not merged (gate predicates not met)",
-            )
-        )
-        outcome = {**report, "action": "rejected_not_merged", "dispatched": False, "issue_comment_posted": False}
-        if res.get("accepted") is not True or not report["predicates"]["receipt_signature_verified"]:
-            outcome["exit_reason"] = "verification_or_signature_failed"
-            return 1, outcome
-        return 0, outcome
+    # Bounded retry loop handles transient UNKNOWN mergeability and concurrent disjoint PR merges
+    # while re-checking live head SHA, data-only files, incumbent, and duplicate .sbean on every attempt.
+    approved = False
+    merge_commit_sha: str | None = None
+    report: dict[str, Any] | None = None
+    max_attempts = len(retry_delays) + 1
+    for attempt in range(max_attempts):
+        # 1. Fetch live PR state & changed files from GitHub API.
+        _, live_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", gh_token)
+        if not isinstance(live_pr, Mapping):
+            raise RuntimeError("Unexpected GitHub PR API response.")
+        live_pr_files = _fetch_pr_files(repo, str(pr_number), gh_token, http_fn)
 
-    # Case B: Eligible, verify required minimal-scope tokens BEFORE merging!
-    if not report["already_merged"] and not reviewer_token.strip():
-        _post_pr_comment(
-            _format_verification_comment(
-                res=res,
-                signed=signed,
-                report=report,
-                issue_num=issue_num,
-                status_note="receipt verified; merge held because dedicated reviewer App token is not configured",
-            )
+        # 2. Evaluate all 14 eligibility predicates (incl. independent PQ signature verification).
+        report = evaluate_eligibility(
+            res=res,
+            signed=signed,
+            pr_number=pr_number,
+            expected_head=expected_head_low,
+            live_pr=live_pr,
+            live_pr_files=live_pr_files,
+            verifier_root=verifier_root,
+            keyring_path=keyring_path,
+            check_live_incumbent=check_live_incumbent,
         )
-        return 1, {
-            **report,
-            "action": "held_missing_reviewer_credential",
-            "dispatched": False,
-            "issue_comment_posted": False,
-            "exit_reason": "missing_reviewer_credential",
-        }
-    if not dispatch_token.strip():
-        _post_pr_comment(
-            _format_verification_comment(
-                res=res,
-                signed=signed,
-                report=report,
-                issue_num=issue_num,
-                status_note="receipt verified; merge held because data-lane dispatch credential is not configured",
-            )
-        )
-        return 1, {
-            **report,
-            "action": "held_missing_dispatch_credential",
-            "dispatched": False,
-            "issue_comment_posted": False,
-            "exit_reason": "missing_dispatch_credential",
-        }
 
-    # Case C: Approve via dedicated App reviewer token & merge (unless already merged at exact expected head).
-    merge_commit_sha = report.get("merge_commit_sha")
-    if report["already_merged"]:
-        approved = False
-    else:
-        receipt_digest = _receipt_sha256(signed)
-        review_body = rpv._CLOSING_KEYWORD_RE.sub(
-            "ref ",
-            (
-                f"Automated Lean 4.14.0 verification approved commit `{expected_head_low}`.\n"
-                f"- Theorem: `{rpv.sanitize_comment_text(res.get('theorem'), max_len=160)}`\n"
-                f"- Axioms: `{rpv.sanitize_comment_text(', '.join(res.get('axioms') or []), max_len=120)}`\n"
-                f"- Canonical Safe Bean SHA-256: `{rpv.sanitize_comment_text(res.get('canonical_sbean_sha256'), max_len=64)}`\n"
-                f"- Signed receipt SHA-256: `{receipt_digest}`"
-            ),
-        )
-        http_fn(
-            "POST",
-            f"https://api.github.com/repos/{repo}/pulls/{pr_number}/reviews",
-            reviewer_token.strip(),
-            payload={"event": "APPROVE", "commit_id": expected_head_low, "body": review_body},
-        )
-        approved = True
+        # Case A: Not eligible (invalid math, bad signature, mixed PR, tie, duplicate sbean, stale incumbent/head, etc.)
+        if not report["eligible"]:
+            _post_pr_comment(
+                _format_verification_comment(
+                    res=res,
+                    signed=signed,
+                    report=report,
+                    issue_num=issue_num,
+                    status_note="not merged (gate predicates not met)",
+                )
+            )
+            outcome = {**report, "action": "rejected_not_merged", "dispatched": False, "issue_comment_posted": False}
+            if res.get("accepted") is not True or not report["predicates"]["receipt_signature_verified"]:
+                outcome["exit_reason"] = "verification_or_signature_failed"
+                return 1, outcome
+            return 0, outcome
 
-        # Fail loud on merge error — NO `--admin`, NO error swallowing!
+        # Case B: Eligible, verify required minimal-scope tokens BEFORE merging!
+        if not report["already_merged"] and not reviewer_token.strip():
+            _post_pr_comment(
+                _format_verification_comment(
+                    res=res,
+                    signed=signed,
+                    report=report,
+                    issue_num=issue_num,
+                    status_note="receipt verified; merge held because dedicated reviewer App token is not configured",
+                )
+            )
+            return 1, {
+                **report,
+                "action": "held_missing_reviewer_credential",
+                "dispatched": False,
+                "issue_comment_posted": False,
+                "exit_reason": "missing_reviewer_credential",
+            }
+        if not dispatch_token.strip():
+            _post_pr_comment(
+                _format_verification_comment(
+                    res=res,
+                    signed=signed,
+                    report=report,
+                    issue_num=issue_num,
+                    status_note="receipt verified; merge held because data-lane dispatch credential is not configured",
+                )
+            )
+            return 1, {
+                **report,
+                "action": "held_missing_dispatch_credential",
+                "dispatched": False,
+                "issue_comment_posted": False,
+                "exit_reason": "missing_dispatch_credential",
+            }
+
+        if report["already_merged"]:
+            merge_commit_sha = report.get("merge_commit_sha")
+            break
+
+        merge_state = str(live_pr.get("mergeable_state") or "").strip().lower()
+        if merge_state == "unknown" and attempt < len(retry_delays):
+            sleep_fn(float(retry_delays[attempt]))
+            continue
+
+        # Case C: Approve via dedicated App reviewer token & merge.
+        if not approved:
+            receipt_digest = _receipt_sha256(signed)
+            review_body = rpv._CLOSING_KEYWORD_RE.sub(
+                "ref ",
+                (
+                    f"Automated Lean 4.14.0 verification approved commit `{expected_head_low}`.\n"
+                    f"- Theorem: `{rpv.sanitize_comment_text(res.get('theorem'), max_len=160)}`\n"
+                    f"- Axioms: `{rpv.sanitize_comment_text(', '.join(res.get('axioms') or []), max_len=120)}`\n"
+                    f"- Canonical Safe Bean SHA-256: `{rpv.sanitize_comment_text(res.get('canonical_sbean_sha256'), max_len=64)}`\n"
+                    f"- Signed receipt SHA-256: `{receipt_digest}`"
+                ),
+            )
+            http_fn(
+                "POST",
+                f"https://api.github.com/repos/{repo}/pulls/{pr_number}/reviews",
+                reviewer_token.strip(),
+                payload={"event": "APPROVE", "commit_id": expected_head_low, "body": review_body},
+            )
+            approved = True
+
+        # Fail loud on non-transient merge error — NO `--admin`, NO error swallowing!
         merge_env = {**os.environ, "GH_TOKEN": reviewer_token.strip()}
-        run_cmd(
-            [
-                "gh", "pr", "merge", str(pr_number), "--repo", repo,
-                "--squash", "--match-head-commit", expected_head_low,
-            ],
-            check=True,
-            env=merge_env,
-        )
+        try:
+            run_cmd(
+                [
+                    "gh", "pr", "merge", str(pr_number), "--repo", repo,
+                    "--squash", "--match-head-commit", expected_head_low,
+                ],
+                check=True,
+                env=merge_env,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            if _is_transient_merge_error(exc) and attempt < len(retry_delays):
+                sleep_fn(float(retry_delays[attempt]))
+                continue
+            raise
 
         # Re-query live PR API to confirm `merged is True` + 40-char `merge_commit_sha`.
         _, post_pr = http_fn("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_number}", gh_token)
@@ -769,7 +810,9 @@ def run_publish_gate(
         merge_commit_sha = str(post_pr.get("merge_commit_sha") or "").strip().lower()
         if not _SHA40_RE.fullmatch(merge_commit_sha):
             raise RuntimeError(f"PR #{pr_number} merge confirmation failed: invalid merge_commit_sha {merge_commit_sha!r}.")
+        break
 
+    assert report is not None
     assert merge_commit_sha is not None and _SHA40_RE.fullmatch(merge_commit_sha)
 
     # Post-merge Step 1: PR comment embedding canonical signed receipt JSON for automated recovery.
