@@ -7179,14 +7179,14 @@
       "would_enforce_decision": "ALLOW"
     }
   },
-  "last_scan_utc": "2026-12-29T19:37:55Z",
+  "last_scan_utc": "2026-12-29T19:58:47Z",
   "mode": "shadow",
   "partial_failures": [],
   "policy_version": "1.1.0",
   "repository": "race-to-zero/open-algorithm-agents",
   "repository_id": 1515721584,
   "scan_stats": {
-    "dedicated_comments": 23,
+    "dedicated_comments": 24,
     "dedicated_issues": 1,
     "discussion_comments": 0,
     "discussion_replies": 0,
@@ -7195,7 +7195,7 @@
     "open_issues": 468,
     "per_issue_comment_targets": 60,
     "per_issue_comments": 94,
-    "recent_comments_scanned": 72,
+    "recent_comments_scanned": 23,
     "skipped_unchanged_issues": 285
   },
   "schema_version": "rtz-automod-clearance-v1",
