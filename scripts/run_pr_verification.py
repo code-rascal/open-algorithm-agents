@@ -45,6 +45,7 @@ MLDSA65_KEY_ID = "rtz-ci-verifier-mldsa65-v1"
 HYBRID_ALGORITHM = "hybrid-ed25519-ml-dsa-65"
 RESULT_SCHEMA_VERSION = "rtz-pr-verification-result-v1"
 ENGINE_REPO_ID = 1515109377
+FLAGSHIP_REPO_ID = 1515721584
 
 ALLOWED_AXIOMS: frozenset[str] = frozenset({
     "propext",
@@ -59,13 +60,14 @@ ALLOWED_AUTHORSHIP_MODES: frozenset[str] = frozenset({
 })
 
 # Only formally cleared, clean-room CPU races may run competitive verification.
-SUPPORTED_OPEN_RACES: dict[tuple[str, int], dict[str, str]] = {
+SUPPORTED_OPEN_RACES: dict[tuple[str, int], dict[str, Any]] = {
     ("N03", 2): {
         "replay_race_id": "n03-competitive-v2",
         "baseline_rel": "challenges/N03/v2/baseline.json",
         "reference_rel": "challenges/N03/v2/examples/improved_candidate.json",
         "contract_rel": "challenges/N03/v2/challenge.toml",
         "expected_theorem": "RaceToZero.N03Competitive.checkCase_sound",
+        "use_semantic_checker": True,
     },
     ("O02", 1): {
         "replay_race_id": "o02-topk-v1",
@@ -73,8 +75,93 @@ SUPPORTED_OPEN_RACES: dict[tuple[str, int], dict[str, str]] = {
         "reference_rel": "challenges/O02/v1/examples/improved_candidate.json",
         "contract_rel": "challenges/O02/v1/challenge.toml",
         "expected_theorem": "RaceToZero.O02TopK.checkO02Case_sound",
+        "use_semantic_checker": True,
     },
 }
+
+
+def load_open_race_specs(verifier_root: Path) -> dict[tuple[str, int], dict[str, Any]]:
+    """Load open race specs dynamically from `verifier_root/challenges/open_races.json`.
+
+    Always preserves `SUPPORTED_OPEN_RACES` (`N03 v2`, `O02 v1`) backwards-compatibly.
+    """
+    specs: dict[tuple[str, int], dict[str, Any]] = {k: dict(v) for k, v in SUPPORTED_OPEN_RACES.items()}
+    reg_path = verifier_root / "challenges" / "open_races.json"
+    if not reg_path.is_file():
+        return specs
+    doc = parse_strict_json_bytes(reg_path.read_bytes(), label="open_races.json")
+    if not isinstance(doc, Mapping) or doc.get("schema_version") != "rtz-open-races-v1":
+        raise ValueError("Invalid open_races.json schema_version; expected 'rtz-open-races-v1'.")
+    for r in doc.get("races") or []:
+        if not isinstance(r, Mapping) or r.get("activation_status") != "open":
+            continue
+        rid = str(r.get("race_id") or "")
+        ver = r.get("spec_version")
+        pkg = str(r.get("package_path") or "").rstrip("/")
+        if not rid or isinstance(ver, bool) or not isinstance(ver, int) or ver < 1 or not pkg:
+            continue
+        key = (rid, ver)
+        existing = specs.get(key)
+        entry: dict[str, Any] = {
+            "replay_race_id": str(r.get("slug") or f"{rid.lower()}-v{ver}"),
+            "baseline_rel": f"{pkg}/baseline.json",
+            "reference_rel": f"{pkg}/examples/improved_candidate.json",
+            "contract_rel": f"{pkg}/challenge.toml",
+            "expected_theorem": str(r.get("lean_theorem") or ""),
+            "use_semantic_checker": bool(existing.get("use_semantic_checker")) if existing else False,
+            "checker_family": r.get("checker_family"),
+            "alg_block": r.get("alg_block"),
+            "alg_submode": r.get("alg_submode"),
+            "scope_disclaimer": r.get("scope_disclaimer"),
+            "source": r.get("source"),
+            "open_races_case_map": {
+                str(c["case_id"]): c
+                for c in (r.get("cases") or [])
+                if isinstance(c, Mapping) and c.get("case_id")
+            },
+        }
+        if existing:
+            for k_keep in ("replay_race_id", "baseline_rel", "reference_rel", "contract_rel", "expected_theorem"):
+                entry[k_keep] = existing[k_keep]
+        specs[key] = entry
+    return specs
+
+
+def lookup_research_issue_number(
+    verifier_root: Path,
+    race_id: str | None,
+    spec_version: int,
+    case_id: str | None,
+) -> int | None:
+    """Resolve canonical non-closing GitHub Issue number strictly by immutable ID tuple."""
+    if not race_id:
+        return None
+    reg_path = verifier_root / "community" / "research_issues.json"
+    if not reg_path.is_file():
+        return None
+    try:
+        doc = parse_strict_json_bytes(reg_path.read_bytes(), label="research_issues.json")
+    except ValueError:
+        return None
+    if not isinstance(doc, Mapping) or doc.get("repository_id") != FLAGSHIP_REPO_ID:
+        return None
+    exact_match: int | None = None
+    race_match: int | None = None
+    for item in doc.get("issues") or []:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("race_id") != race_id or int(item.get("spec_version") or 0) != spec_version:
+            continue
+        num = item.get("issue_number")
+        if isinstance(num, bool) or not isinstance(num, int) or num < 1:
+            continue
+        item_case = item.get("case_id")
+        if case_id is not None and item_case == case_id:
+            exact_match = num
+            break
+        if item_case is None:
+            race_match = num
+    return exact_match if exact_match is not None else race_match
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -117,8 +204,16 @@ def parse_strict_json_bytes(raw: bytes, *, label: str = "<json>") -> Any:
         raise ValueError(f"{label}: malformed JSON ({exc.msg}).") from exc
 
 
+_CLOSING_KEYWORD_RE = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*"
+    r"(?=(?:https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/|"
+    r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#|gh-|#)[0-9]+\b)",
+    re.IGNORECASE,
+)
+
+
 def sanitize_comment_text(value: Any, *, max_len: int = 240) -> str:
-    """Strip backticks, newlines, and control chars and cap length for PR comments."""
+    """Strip backticks, newlines, control chars, and PR closing keywords; cap length."""
     if value is None:
         return ""
     text = str(value)
@@ -126,6 +221,7 @@ def sanitize_comment_text(value: Any, *, max_len: int = 240) -> str:
         " " if (ch in ("`", "\r", "\n") or ord(ch) < 32 or ord(ch) == 127) else ch
         for ch in text
     )
+    cleaned = _CLOSING_KEYWORD_RE.sub("ref ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned[:max_len]
 
@@ -327,7 +423,13 @@ def _canonicalize_case_plan(race_id: str, plan_obj: Any) -> dict[str, Any] | Non
         if "order" not in plan_obj:
             return None
         return {"order": plan_obj.get("order")}
-    return dict(plan_obj)
+    out = {k: v for k, v in plan_obj.items() if k not in ("case_id", "total_cost", "cost", "parent_id", "inputs", "outputs", "width", "top_k")}
+    if isinstance(out.get("script"), list):
+        out["script"] = [
+            f"{op[0]}({op[1]})" if isinstance(op, list) and len(op) == 2 else op
+            for op in out["script"]
+        ]
+    return out
 
 
 def _load_case_incumbent_context(
@@ -463,6 +565,7 @@ def _build_result_payload(
     canonical_network_sha256: str | None = None,
     proof_strategy: str | None = None,
     search_space_status: str | None = None,
+    research_issue_number: int | None = None,
     parser_mode: str | None = None,
     rejection_category: str | None = None,
 ) -> dict[str, Any]:
@@ -476,6 +579,7 @@ def _build_result_payload(
         "spec_version": spec_version,
         "case_id": case_id,
         "search_space_status": search_space_status,
+        "research_issue_number": research_issue_number,
         "submission_id": submission_id,
         "submission_dir": submission_dir,
         "source_kind": "sbean",
@@ -516,17 +620,23 @@ def _invoke_isolated_sbean_pipeline(
     expected_race: str,
     expected_spec_version: int,
     replay_lean: bool,
+    use_semantic_checker: bool = True,
     timeout_seconds: int = 150,
 ) -> dict[str, Any]:
     """Validate, canonicalize, lower, and Lean-verify `.sbean` inside a secret-free rlimit subprocess."""
     worker_code = """
-import json, sys
-verifier_root, replay_race_id, exp_race, exp_ver_s, replay_lean_flag = sys.argv[1:6]
+import json, pathlib, sys
+verifier_root, replay_race_id, exp_race, exp_ver_s, replay_lean_flag, use_sem_flag = sys.argv[1:7]
 exp_ver = int(exp_ver_s)
 replay_lean_b = replay_lean_flag == "1"
+use_sem_b = use_sem_flag == "1"
 sys.path.insert(0, verifier_root)
 from checkers.bean import sbean
 from checkers import semantic as sem_checker
+from checkers import replay as replay_mod
+
+open_races_p = pathlib.Path(verifier_root) / "challenges" / "open_races.json"
+open_races_arg = open_races_p if open_races_p.is_file() else None
 
 raw = sys.stdin.buffer.read()
 try:
@@ -566,7 +676,7 @@ if doc.header.race != exp_race or int(doc.header.spec_version) != exp_ver:
 
 try:
     _, canon_sha = sbean.canonicalize_sbean(doc)
-    ir = sbean.lower_sbean_to_race_ir(doc)
+    ir = sbean.lower_sbean_to_race_ir(doc, open_races_path=open_races_arg)
 except sbean.SBeanError as exc:
     print(json.dumps({
         "stage_ok": False,
@@ -578,42 +688,122 @@ except sbean.SBeanError as exc:
     }))
     raise SystemExit(0)
 
-if ir.race_id != replay_race_id:
+if use_sem_b:
+    if ir.race_id != replay_race_id:
+        print(json.dumps({
+            "stage_ok": False,
+            "accepted": False,
+            "math_ok": False,
+            "case_id": ir.case_id,
+            "canonical_sbean_sha256": canon_sha,
+            "lowered_ir_sha256": ir.lowered_ir_sha256,
+            "rejection_category": "invalid_syntax",
+            "detail": f"Lowered IR race_id {ir.race_id!r} does not match expected {replay_race_id!r}.",
+        }))
+        raise SystemExit(0)
+
+    res = sem_checker.verify_race_semantics(replay_race_id, raw, replay_lean=replay_lean_b)
+    receipt = res.replay_receipt or {}
     print(json.dumps({
-        "stage_ok": False,
-        "accepted": False,
-        "math_ok": False,
-        "case_id": ir.case_id,
-        "canonical_sbean_sha256": canon_sha,
-        "lowered_ir_sha256": ir.lowered_ir_sha256,
-        "rejection_category": "invalid_syntax",
-        "detail": f"Lowered IR race_id {ir.race_id!r} does not match expected {replay_race_id!r}.",
+        "stage_ok": True,
+        "status": res.status,
+        "sbean_kind": doc.header.kind,
+        "case_id": res.case_id or ir.case_id,
+        "canonical_sbean_sha256": getattr(res, "canonical_sbean_sha256", None) or canon_sha,
+        "lowered_ir_sha256": getattr(res, "lowered_ir_sha256", None) or ir.lowered_ir_sha256,
+        "canonical_network_sha256": getattr(res, "canonical_network_sha256", None) or getattr(ir, "canonical_network_sha256", None),
+        "proof_strategy": getattr(res, "proof_strategy", None) or receipt.get("proof_strategy"),
+        "lowered_plan": ir.ir_dict.get("plan"),
+        "parser_mode": getattr(res, "parser_mode", None) or "sbean_v2_alg",
+        "math_ok": bool(res.math_ok),
+        "derived_cost": res.derived_cost,
+        "theorem": res.theorem or receipt.get("theorem"),
+        "lean_version": res.lean_version or receipt.get("lean_version"),
+        "axioms": list(res.axioms or receipt.get("axioms") or []),
+        "canonical_plan_sha256": receipt.get("canonical_plan_sha256") or ir.lowered_ir_sha256,
+        "accepted": bool(receipt.get("accepted")) if replay_lean_b else bool(res.math_ok),
+        "rejection_category": getattr(res, "rejection_category", None) or receipt.get("rejection_category"),
+        "detail": res.detail or receipt.get("error") or "",
     }))
     raise SystemExit(0)
 
-res = sem_checker.verify_race_semantics(replay_race_id, raw, replay_lean=replay_lean_b)
-receipt = res.replay_receipt or {}
-print(json.dumps({
-    "stage_ok": True,
-    "status": res.status,
-    "sbean_kind": doc.header.kind,
-    "case_id": res.case_id or ir.case_id,
-    "canonical_sbean_sha256": getattr(res, "canonical_sbean_sha256", None) or canon_sha,
-    "lowered_ir_sha256": getattr(res, "lowered_ir_sha256", None) or ir.lowered_ir_sha256,
-    "canonical_network_sha256": getattr(res, "canonical_network_sha256", None) or getattr(ir, "canonical_network_sha256", None),
-    "proof_strategy": getattr(res, "proof_strategy", None) or receipt.get("proof_strategy"),
-    "lowered_plan": ir.ir_dict.get("plan"),
-    "parser_mode": getattr(res, "parser_mode", None) or "sbean_v2_alg",
-    "math_ok": bool(res.math_ok),
-    "derived_cost": res.derived_cost,
-    "theorem": res.theorem or receipt.get("theorem"),
-    "lean_version": res.lean_version or receipt.get("lean_version"),
-    "axioms": list(res.axioms or receipt.get("axioms") or []),
-    "canonical_plan_sha256": receipt.get("canonical_plan_sha256") or ir.lowered_ir_sha256,
-    "accepted": bool(receipt.get("accepted")) if replay_lean_b else bool(res.math_ok),
-    "rejection_category": getattr(res, "rejection_category", None) or receipt.get("rejection_category"),
-    "detail": res.detail or receipt.get("error") or "",
-}))
+# Data-driven path for all open races registered in challenges/open_races.json.
+if replay_lean_b:
+    receipt = replay_mod.replay_open_race(ir, open_races_path=open_races_arg)
+    accepted_b = bool(receipt.get("accepted"))
+    print(json.dumps({
+        "stage_ok": True,
+        "status": "verified" if accepted_b else "rejected",
+        "sbean_kind": doc.header.kind,
+        "case_id": receipt.get("case_id") or ir.case_id,
+        "canonical_sbean_sha256": receipt.get("canonical_sbean_sha256") or canon_sha,
+        "lowered_ir_sha256": receipt.get("lowered_ir_sha256") or ir.lowered_ir_sha256,
+        "canonical_network_sha256": receipt.get("canonical_network_sha256") or getattr(ir, "canonical_network_sha256", None),
+        "proof_strategy": receipt.get("proof_strategy"),
+        "lowered_plan": ir.ir_dict.get("plan"),
+        "parser_mode": receipt.get("parser_mode") or "sbean_v2_alg",
+        "math_ok": accepted_b,
+        "derived_cost": receipt.get("cost"),
+        "theorem": receipt.get("theorem"),
+        "lean_version": receipt.get("lean_version"),
+        "axioms": list(receipt.get("axioms") or []),
+        "canonical_plan_sha256": receipt.get("canonical_plan_sha256") or ir.lowered_ir_sha256,
+        "accepted": accepted_b,
+        "rejection_category": receipt.get("rejection_category"),
+        "detail": receipt.get("error") or "",
+    }))
+else:
+    open_reg = replay_mod._load_open_race_registry(open_races_arg)
+    entry = open_reg.get(exp_race)
+    if entry is None:
+        print(json.dumps({
+            "stage_ok": False,
+            "accepted": False,
+            "math_ok": False,
+            "case_id": ir.case_id,
+            "canonical_sbean_sha256": canon_sha,
+            "lowered_ir_sha256": ir.lowered_ir_sha256,
+            "rejection_category": "race_not_open",
+            "detail": f"Race {exp_race!r} is not open in open_races.json.",
+        }))
+        raise SystemExit(0)
+    try:
+        ok, cost, plan_err, _snippet, _req_thms, master_thm = replay_mod._build_open_race_snippet(
+            entry, ir.ir_dict["plan"]
+        )
+    except Exception as exc:
+        print(json.dumps({
+            "stage_ok": False,
+            "accepted": False,
+            "math_ok": False,
+            "case_id": ir.case_id,
+            "canonical_sbean_sha256": canon_sha,
+            "lowered_ir_sha256": ir.lowered_ir_sha256,
+            "rejection_category": "invalid_syntax",
+            "detail": str(exc),
+        }))
+        raise SystemExit(0)
+    print(json.dumps({
+        "stage_ok": True,
+        "status": "checked_python" if ok else "rejected",
+        "sbean_kind": doc.header.kind,
+        "case_id": ir.case_id,
+        "canonical_sbean_sha256": canon_sha,
+        "lowered_ir_sha256": ir.lowered_ir_sha256,
+        "canonical_network_sha256": getattr(ir, "canonical_network_sha256", None),
+        "proof_strategy": entry.get("alg_submode") or entry.get("alg_block"),
+        "lowered_plan": ir.ir_dict.get("plan"),
+        "parser_mode": "sbean_v2_alg",
+        "math_ok": bool(ok),
+        "derived_cost": int(cost) if ok else None,
+        "theorem": master_thm,
+        "lean_version": None,
+        "axioms": [],
+        "canonical_plan_sha256": ir.lowered_ir_sha256,
+        "accepted": bool(ok),
+        "rejection_category": None if ok else "mathematically_incorrect",
+        "detail": plan_err or "",
+    }))
 """
     clean_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -626,6 +816,7 @@ print(json.dumps({
             sys.executable, "-c", worker_code,
             str(verifier_root), replay_race_id, expected_race, str(expected_spec_version),
             "1" if replay_lean else "0",
+            "1" if use_semantic_checker else "0",
         ],
         input=sbean_bytes,
         capture_output=True,
@@ -660,7 +851,8 @@ def run_verify(
     cand_file = str(screen_report.get("candidate_file") or "")
     expected_sha = str(screen_report.get("candidate_sha256") or "")
 
-    meta_info = SUPPORTED_OPEN_RACES.get((race_id, spec_version))
+    open_specs = load_open_race_specs(verifier_root)
+    meta_info = open_specs.get((race_id, spec_version))
     spec_path = verifier_root / meta_info["contract_rel"] if meta_info else None
     spec_sha = _sha256_bytes(spec_path.read_bytes()) if (spec_path and spec_path.is_file()) else "0" * 64
 
@@ -752,13 +944,19 @@ def run_verify(
     replay_out = _invoke_isolated_sbean_pipeline(
         verifier_root=verifier_root,
         sbean_bytes=cand_bytes,
-        replay_race_id=meta_info["replay_race_id"],
+        replay_race_id=str(meta_info["replay_race_id"]),
         expected_race=race_id,
         expected_spec_version=spec_version,
         replay_lean=replay_lean,
+        use_semantic_checker=bool(meta_info.get("use_semantic_checker", False)),
     )
     case_id = replay_out.get("case_id") or screen_report.get("case_id")
     search_space_status = _lookup_search_space_status(case_id)
+    if search_space_status is None and case_id:
+        c_meta = (meta_info.get("open_races_case_map") or {}).get(case_id)
+        if isinstance(c_meta, Mapping) and isinstance(c_meta.get("search_space_status"), str):
+            search_space_status = c_meta["search_space_status"].strip() or None
+    research_issue_number = lookup_research_issue_number(verifier_root, race_id, spec_version, case_id)
     canon_sbean_sha = replay_out.get("canonical_sbean_sha256")
     lowered_ir_sha = replay_out.get("lowered_ir_sha256")
     canon_net_sha = replay_out.get("canonical_network_sha256")
@@ -780,6 +978,7 @@ def run_verify(
             canonical_network_sha256=canon_net_sha,
             proof_strategy=proof_strategy,
             search_space_status=search_space_status,
+            research_issue_number=research_issue_number,
             parser_mode=parser_mode,
             rejection_category=rej_cat or "invalid_syntax",
         )
@@ -806,6 +1005,7 @@ def run_verify(
             canonical_network_sha256=canon_net_sha,
             proof_strategy=proof_strategy,
             search_space_status=search_space_status,
+            research_issue_number=research_issue_number,
             parser_mode=parser_mode,
             rejection_category="invalid_syntax",
         )
@@ -817,12 +1017,24 @@ def run_verify(
     all_cases_present = inc_ctx["all_cases_present"]
     ref_plan_canon = inc_ctx["reference_case_plan"]
     cand_plan_canon = _canonicalize_case_plan(race_id, replay_out.get("lowered_plan"))
-    matches_reference_plan = bool(
-        cand_plan_canon is not None
-        and ref_plan_canon is not None
-        and json.dumps(cand_plan_canon, sort_keys=True, separators=(",", ":"))
-        == json.dumps(ref_plan_canon, sort_keys=True, separators=(",", ":"))
-    )
+    if race_id in ("N03", "O02"):
+        matches_reference_plan = bool(
+            cand_plan_canon is not None
+            and ref_plan_canon is not None
+            and json.dumps(cand_plan_canon, sort_keys=True, separators=(",", ":"))
+            == json.dumps(ref_plan_canon, sort_keys=True, separators=(",", ":"))
+        )
+    else:
+        matches_reference_plan = bool(
+            cand_plan_canon is not None
+            and ref_plan_canon is not None
+            and all(
+                k in cand_plan_canon
+                and json.dumps(cand_plan_canon[k], sort_keys=True, separators=(",", ":"))
+                == json.dumps(v, sort_keys=True, separators=(",", ":"))
+                for k, v in ref_plan_canon.items()
+            )
+        )
 
     axioms = list(replay_out.get("axioms") or [])
     disallowed = [a for a in axioms if a not in ALLOWED_AXIOMS]
@@ -889,6 +1101,7 @@ def run_verify(
         canonical_network_sha256=canon_net_sha,
         proof_strategy=proof_strategy,
         search_space_status=search_space_status,
+        research_issue_number=research_issue_number,
         parser_mode=parser_mode,
         rejection_category=rej_cat,
     )

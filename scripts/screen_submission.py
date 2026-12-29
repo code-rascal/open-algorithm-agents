@@ -56,7 +56,7 @@ MAX_ARRAY_LENGTH = 256
 MAX_STRING_LENGTH = 2048
 MAX_INT_ABS = 10**18
 
-ALGORITHM_RACE_RE = re.compile(r"^[A-Z][0-9]{2}$")
+ALGORITHM_RACE_RE = re.compile(r"^(?:[A-Z][0-9]{2}|CL[0-9]{2})$")
 OPTIMISER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
 VERSION_SEG_RE = re.compile(r"^v([1-9][0-9]{0,3})$")
 SUBMISSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
@@ -467,7 +467,7 @@ def _validate_metadata(
     if race_id != path_race:
         errors.append(f"metadata.json: race_id {race_id!r} does not match path race {path_race!r}.")
     if not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id):
-        errors.append(f"metadata.json: race_id must match ^[A-Z][0-9]{{2}}$, got {race_id!r}.")
+        errors.append(f"metadata.json: race_id must match ^(?:[A-Z][0-9]{{2}}|CL[0-9]{{2}})$, got {race_id!r}.")
 
     meta_case_id = meta.get("case_id")
     if meta_case_id is not None and (not isinstance(meta_case_id, str) or not _CASE_ID_RE.fullmatch(meta_case_id)):
@@ -733,7 +733,7 @@ def screen_pr_files(
         _, race_seg, ver_seg, sub_id_seg, fname = parts
 
         if not ALGORITHM_RACE_RE.fullmatch(race_seg):
-            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^[A-Z][0-9]{{2}}$).")
+            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^(?:[A-Z][0-9]{{2}}|CL[0-9]{{2}})$).")
         if not VERSION_SEG_RE.fullmatch(ver_seg):
             errors.append(f"{norm_path}: invalid version segment {ver_seg!r} (expected v<integer>).")
         if not SUBMISSION_ID_RE.fullmatch(sub_id_seg):

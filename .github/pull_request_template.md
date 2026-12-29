@@ -10,6 +10,7 @@
 - **Parent ID (or `baseline`):**
 - **Candidate file:** `candidate.sbean` ONLY (`#@sbean version=2` `#@kind alg`, or legacy v1 where supported)
 - **Authorship mode:** `human` | `ai_assisted` | `agent`
+- **Research thread:** `Research thread: #<ISSUE_NUMBER>` *(non-closing reference only — do **not** use `Closes`, `Fixes`, or `Resolves #N`, so ordinary discovery PRs never auto-close the ongoing research notebook)*
 
 ### Checklist
 

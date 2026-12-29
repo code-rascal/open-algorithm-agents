@@ -38,7 +38,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "4ba1da89606e503b3266680c78cefb0d8e5b8cca"
+        default: "fc35c6265eaac5888c942c060b4398bd4fd5120f"
         type: string
 
 permissions:
@@ -158,7 +158,7 @@ jobs:
                   )
               )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "4ba1da89606e503b3266680c78cefb0d8e5b8cca"
+              vref = "fc35c6265eaac5888c942c060b4398bd4fd5120f"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
@@ -389,7 +389,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, json, os, subprocess, sys, urllib.request
+          import base64, json, os, pathlib, subprocess, sys, urllib.request
           sys.path.insert(0, "submissions-main/scripts")
           import run_pr_verification as rpv
 
@@ -433,6 +433,14 @@ jobs:
           safe_strat = rpv.sanitize_comment_text(res.get("proof_strategy"), max_len=48)
           safe_rej = rpv.sanitize_comment_text(res.get("rejection_category"), max_len=48)
           safe_reason = rpv.sanitize_comment_text(res.get("reason"), max_len=240)
+          issue_num = res.get("research_issue_number")
+          if not isinstance(issue_num, int) or isinstance(issue_num, bool) or issue_num < 1:
+              issue_num = rpv.lookup_research_issue_number(
+                  pathlib.Path("verifier"),
+                  res.get("race_id"),
+                  int(res.get("spec_version") or 0),
+                  case_id if isinstance(case_id, str) else None,
+              )
           lines = [
               "### Race to Zero Automated Verification Summary",
               f"- Race: `{safe_race} v{res.get('spec_version')}` (case `{safe_case}`)",
@@ -449,6 +457,8 @@ jobs:
               f"- Lowered IR SHA-256: `{rpv.sanitize_comment_text(res.get('lowered_ir_sha256'), max_len=64)}`",
               f"- Receipt algorithm: `{rpv.sanitize_comment_text(signed.get('signature', {}).get('algorithm'), max_len=48)}`",
           ]
+          if isinstance(issue_num, int) and not isinstance(issue_num, bool) and issue_num >= 1:
+              lines.append(f"- Research thread: #{issue_num}")
           if safe_status:
               lines.append(f"- Search space status: `{safe_status}`")
           if safe_strat:
@@ -457,7 +467,7 @@ jobs:
               lines.append(f"- Rejection category: `{safe_rej}`")
           if safe_reason:
               lines.append(f"- Note: `{safe_reason}`")
-          comment_body = "\n".join(lines)
+          comment_body = rpv._CLOSING_KEYWORD_RE.sub("ref ", "\n".join(lines))
 
           subprocess.run(
               ["gh", "pr", "comment", pr_num, "--repo", repo, "--body", comment_body],

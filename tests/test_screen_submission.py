@@ -1126,6 +1126,131 @@ class TestScreenSubmission(unittest.TestCase):
                 else:
                     self.assertIn("counterexample", str(vres["reason"]).lower())
 
+    def test_wave_c_66_open_races_all_six_families_and_non_closing_comments(self) -> None:
+        import tempfile
+        import run_pr_verification as rpv
+
+        # Closing keywords MUST be neutralized in PR comments (Research thread: #N only).
+        for raw_txt in (
+            "Fixes #42 and closes #7",
+            "Resolves: #99",
+            "Closed https://github.com/race-to-zero/open-algorithm-agents/issues/12",
+            "Fixes race-to-zero/open-algorithm-agents#42",
+            "Resolves: gh-15",
+            "Close GH-9",
+        ):
+            cleaned = rpv.sanitize_comment_text(raw_txt)
+            self.assertIsNone(rpv._CLOSING_KEYWORD_RE.search(cleaned), cleaned)
+
+        eng_root = REPO_ROOT.parent / "race-to-zero-engine"
+        open_reg_path = eng_root / "challenges" / "open_races.json"
+        if not open_reg_path.is_file():
+            self.skipTest("Sibling race-to-zero-engine open_races.json unavailable.")
+
+        specs = rpv.load_open_race_specs(eng_root)
+        self.assertEqual(len(specs), 66)
+
+        open_doc = json.loads(open_reg_path.read_text(encoding="utf-8"))
+        snapshot_open = [
+            {
+                "id": r["race_id"],
+                "spec_version": r["spec_version"],
+                "status": "open",
+                "cases": [
+                    {"case_id": c["case_id"], "search_space_status": c.get("search_space_status", "open")}
+                    for c in r["cases"]
+                ],
+            }
+            for r in open_doc["races"]
+        ]
+
+        # Test one representative race from EACH of the 6 checker families (incl. classical CL01).
+        representatives = (
+            ("A05", 1, "A05-1", "PermutationCache"),
+            ("S01", 1, "S01-1", "ArithmeticCircuit"),
+            ("O01", 1, "O01-1", "ComparatorNetwork"),
+            ("CL01", 1, "CL01-1", "GraphDP"),
+            ("A04", 1, "A04-1", "ExactTilingSchedule"),
+            ("O04", 1, "O04-1", "BitwiseCodec"),
+        )
+
+        with tempfile.TemporaryDirectory(prefix="rtz_wave_c_") as td:
+            td_path = Path(td)
+            fake_root = td_path / "ver_root"
+            (fake_root / "snapshots" / "public").mkdir(parents=True)
+            (fake_root / "snapshots" / "public" / "snapshot.json").write_text(
+                json.dumps({"intake_paused": False, "open_races": snapshot_open, "entries": []}),
+                encoding="utf-8",
+            )
+            (fake_root / "community").mkdir()
+            (fake_root / "community" / "research_issues.json").write_text(
+                json.dumps({
+                    "schema_version": "rtz-research-issues-v1",
+                    "repository": "race-to-zero/open-algorithm-agents",
+                    "repository_id": 1515721584,
+                    "issues": [
+                        {"race_id": "CL01", "spec_version": 1, "case_id": None, "issue_number": 77},
+                        {"race_id": "A05", "spec_version": 1, "case_id": None, "issue_number": 12},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            for sub in ("checkers", "challenges", "transparency", "security"):
+                (fake_root / sub).symlink_to(eng_root / sub)
+
+            for idx, (rid, ver, case_id, expected_family) in enumerate(representatives, start=40):
+                self.assertEqual(specs[(rid, ver)]["checker_family"], expected_family)
+                ref_sbean = (eng_root / "challenges" / rid / f"v{ver}" / "examples" / f"reference_{case_id}.sbean").read_bytes()
+                sub_id = f"sub-{rid.lower()}-v{ver}-001"
+                meta = _make_metadata(
+                    race_id=rid,
+                    spec_version=ver,
+                    submission_id=sub_id,
+                    case_id=case_id,
+                    candidate_file="candidate.sbean",
+                    candidate_bytes=ref_sbean,
+                )
+                meta_b = _json_bytes(meta)
+                prefix = f"submissions/{rid}/v{ver}/{sub_id}"
+                sres = screener.screen_pr_files([
+                    screener.PRFileEntry(f"{prefix}/candidate.sbean", content_bytes=ref_sbean),
+                    screener.PRFileEntry(f"{prefix}/metadata.json", content_bytes=meta_b),
+                ])
+                self.assertTrue(sres.ok, f"{rid}: {sres.errors}")
+                self.assertEqual(sres.race_id, rid)
+
+                d = td_path / f"c_{rid}"
+                d.mkdir()
+                (d / "candidate.sbean").write_bytes(ref_sbean)
+                (d / "metadata.json").write_bytes(meta_b)
+                vres = rpv.run_verify(
+                    verifier_root=fake_root,
+                    screen_report=sres.to_dict(),
+                    candidate_dir=d,
+                    pr_number=idx,
+                    pr_head_sha="a" * 40,
+                    verifier_commit_sha="e" * 40,
+                    replay_lean=False,
+                )
+                self.assertTrue(vres["accepted"], f"{rid}: {vres}")
+                self.assertEqual(vres["case_id"], case_id)
+                self.assertEqual(vres["source_kind"], "sbean")
+                self.assertEqual(vres["verifier_repo_id"], 1515109377)
+                self.assertEqual(vres["incumbent_source"], "verified_reference")
+                self.assertFalse(vres["strict_improvement"])
+                self.assertTrue(vres["matches_reference_plan"], f"{rid}: expected matches_reference_plan=True")
+                if rid == "CL01":
+                    self.assertEqual(vres["research_issue_number"], 77)
+                elif rid == "A05":
+                    self.assertEqual(vres["research_issue_number"], 12)
+                else:
+                    self.assertIsNone(vres["research_issue_number"])
+
+            # Workflow comment includes Research thread: #N and strips closing keywords.
+            vp = (REPO_ROOT / ".github" / "workflows" / "verify-and-publish.yml").read_text(encoding="utf-8")
+            self.assertIn("Research thread: #{issue_num}", vp)
+            self.assertIn("_CLOSING_KEYWORD_RE", vp)
+
 
 if __name__ == "__main__":
     unittest.main()
