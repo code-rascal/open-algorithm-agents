@@ -2297,7 +2297,7 @@
       "original_would_enforce_decision": "MINIMISE",
       "pending_publication_reconcile": true,
       "pending_since_utc": "2026-12-30T14:09:02Z",
-      "reconcile_attempts": 1,
+      "reconcile_attempts": 2,
       "rule_ids": [
         "R05"
       ],
@@ -6636,7 +6636,7 @@
       "exclude_from_website": true,
       "pending_publication_reconcile": true,
       "pending_since_utc": "2026-12-30T13:48:57Z",
-      "reconcile_attempts": 4,
+      "reconcile_attempts": 5,
       "rule_ids": [
         "R05"
       ],
@@ -6655,7 +6655,7 @@
       "exclude_from_website": true,
       "pending_publication_reconcile": true,
       "pending_since_utc": "2026-12-30T14:00:29Z",
-      "reconcile_attempts": 3,
+      "reconcile_attempts": 4,
       "rule_ids": [
         "R05"
       ],
@@ -7465,6 +7465,25 @@
       ],
       "updated_at": "2026-12-30T14:03:43Z",
       "would_enforce_decision": "ALLOW"
+    },
+    "IC_kwDOWlgTcM8AAAAB6jI-Qw": {
+      "active": true,
+      "body_sha256": "c12375546fac520b61fd41bae721279f38baee04b43dd7345f79369c831c3482",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6jI-Qw",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": false,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": true,
+      "pending_since_utc": "2026-12-30T14:32:51Z",
+      "reconcile_attempts": 1,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T14:32:11Z",
+      "would_enforce_decision": "QUARANTINE"
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
@@ -8309,5 +8328,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T14:09:02Z"
+  "updated_utc": "2026-12-30T14:32:51Z"
 }
