@@ -469,7 +469,7 @@ def sweep_open_prs(
     api_token = dispatch_token or token
 
     open_prs: list[Any] = []
-    for page in range(1, 11):
+    for page in range(1, 51):
         _, page_prs = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/pulls?state=open&base=main&per_page=100&page={page}",
@@ -484,7 +484,7 @@ def sweep_open_prs(
             break
 
     workflow_runs: list[Any] = []
-    for page in range(1, 11):
+    for page in range(1, 51):
         _, wf_resp = http_fn(
             "GET",
             f"https://api.github.com/repos/{repo}/actions/workflows/{VERIFY_WORKFLOW_FILE}/runs?per_page=100&page={page}",
@@ -499,7 +499,7 @@ def sweep_open_prs(
 
     screen_workflow_runs: list[Any] = []
     if use_screen_workflow_runs:
-        for page in range(1, 11):
+        for page in range(1, 51):
             _, sr_resp = http_fn(
                 "GET",
                 f"https://api.github.com/repos/{repo}/actions/workflows/{SCREEN_WORKFLOW_FILE}/runs?per_page=100&page={page}",
