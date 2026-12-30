@@ -6816,6 +6816,22 @@
       "updated_at": "2026-12-30T08:17:07Z",
       "would_enforce_decision": "ALLOW"
     },
+    "IC_kwDOWlgTcM8AAAAB6d8hLg": {
+      "active": true,
+      "body_sha256": "9b1a52902d7ee3daf4ecf20e7ca963089dd31b36c03ce96a255d55b6f2de6df9",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6d8hLg",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T10:59:34Z",
+      "would_enforce_decision": "ESCALATE"
+    },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
       "body_sha256": "9dd519568b3654b3d2883eb325bc755b2ac87c87673f3f57ca463cdbd34cff7d",
@@ -7659,5 +7675,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T10:07:04Z"
+  "updated_utc": "2026-12-30T10:59:57Z"
 }
