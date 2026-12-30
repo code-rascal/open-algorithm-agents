@@ -70,7 +70,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       expected_head_sha: ${{ steps.resolve.outputs.expected_head_sha }}
       verifier_commit_sha: ${{ steps.resolve.outputs.verifier_commit_sha }}
-      pr_is_open: ${{ steps.resolve.outputs.pr_is_open }}
+      pr_is_open: ${{ (steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true') && 'true' || 'false' }}
     steps:
       - name: Verify immutable repository IDs (flagship 1515721584, engine 1515109377)
         env:
@@ -218,6 +218,7 @@ jobs:
           python-version: "3.12"
 
       - name: Re-screen PR and download bounded candidate bytes via REST API
+        id: screen
         if: steps.resolve.outputs.pr_is_open == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -233,7 +234,7 @@ jobs:
           TRACK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("track") or "")' "$RUNNER_TEMP/screen-report.json")"
           if [ "$TRACK" = "optimiser" ]; then
             echo "Skipping algorithm Lean pipeline for RSI@home optimiser track PR #${PR_NUMBER} (handled strictly by evaluate-optimiser.yml)."
-            echo "pr_is_open=false" >> "$GITHUB_OUTPUT"
+            echo "is_algorithm_pr=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           python3 submissions-main/scripts/run_pr_verification.py download-pr \
@@ -241,9 +242,10 @@ jobs:
             --head-sha "$EXPECTED_HEAD_SHA" \
             --screen-report "$RUNNER_TEMP/screen-report.json" \
             --out-dir "$RUNNER_TEMP/candidate"
+          echo "is_algorithm_pr=true" >> "$GITHUB_OUTPUT"
 
       - name: Install pinned Lean 4.14.0 release tarball (SHA-256 verified, no installer script)
-        if: steps.resolve.outputs.pr_is_open == 'true'
+        if: steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true'
         env:
           LEAN_URL: "https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst"
           LEAN_SHA256: "320f18e7d58271d95fced740522b5a5ed41b85b2af5bf0e8ab9a8dbc380e450a"
@@ -260,7 +262,7 @@ jobs:
           echo "/opt/lean-4.14.0-linux/bin" >> "$GITHUB_PATH"
 
       - name: Overlay live competition-data ledger if branch exists (read-only)
-        if: steps.resolve.outputs.pr_is_open == 'true'
+        if: steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true'
         run: |
           set -euo pipefail
           if git ls-remote --heads https://github.com/race-to-zero/race-to-zero-engine.git competition-data | grep -q 'refs/heads/competition-data'; then
@@ -275,7 +277,7 @@ jobs:
           fi
 
       - name: Build Lean 4.14.0 workspace, verify allowed axioms, and run isolated PR replay
-        if: steps.resolve.outputs.pr_is_open == 'true'
+        if: steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true'
         env:
           PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ steps.resolve.outputs.expected_head_sha }}
@@ -300,13 +302,13 @@ jobs:
             --out verification-result.json
 
       - name: Attest verification-result.json with Sigstore
-        if: steps.resolve.outputs.pr_is_open == 'true'
+        if: steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: verification-result.json
 
       - name: Upload verification result artifact
-        if: steps.resolve.outputs.pr_is_open == 'true'
+        if: steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verification-result

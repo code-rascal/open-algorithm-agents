@@ -45,6 +45,11 @@ on:
         required: true
         default: "673442e03e377a28f609dac08c3f9730377e12ed"
         type: string
+      reconcile_merged:
+        description: "Set true to re-evaluate, sign, and dispatch archive publication for an already-merged OPT-01..OPT-05 PR (skips approve/merge)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -377,6 +382,7 @@ jobs:
           REPO_SLUG: ${{ github.repository }}
           PR_NUMBER: ${{ needs.evaluate-optimiser.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ needs.evaluate-optimiser.outputs.expected_head_sha }}
+          RECONCILE_MERGED: ${{ github.event_name == 'workflow_dispatch' && inputs.reconcile_merged && 'true' || 'false' }}
         run: |
           python3 - <<'PY'
           import base64, json, os, re, subprocess, time, urllib.request
@@ -385,6 +391,7 @@ jobs:
           repo = os.environ["REPO_SLUG"]
           pr_num = os.environ["PR_NUMBER"].strip()
           head_sha = os.environ["EXPECTED_HEAD_SHA"].strip().lower()
+          reconcile_merged = os.environ.get("RECONCILE_MERGED", "false").strip().lower() == "true"
           rtok = os.environ["REVIEWER_TOKEN"].strip()
           dtok = os.environ["DISPATCH_TOKEN"].strip()
           signed = json.loads(Path("signed-optimiser-receipt.json").read_text(encoding="utf-8"))
@@ -400,12 +407,15 @@ jobs:
                   return r.status, (json.loads(raw) if raw.strip() else {})
 
           _, pr = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}", rtok)
-          if pr.get("state") != "open" or pr.get("merged") is True:
-              raise SystemExit(f"PR #{pr_num} is not open/unmerged.")
           if str((pr.get("head") or {}).get("sha") or "").lower() != head_sha:
               raise SystemExit("Live PR head SHA moved; refusing archive merge.")
           if (pr.get("base") or {}).get("ref") != "main":
               raise SystemExit("PR base branch must be main.")
+          if reconcile_merged:
+              if pr.get("merged") is not True:
+                  raise SystemExit(f"PR #{pr_num} is not merged; refusing reconcile_merged dispatch.")
+          elif pr.get("state") != "open" or pr.get("merged") is True:
+              raise SystemExit(f"PR #{pr_num} is not open/unmerged.")
 
           _, files = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}/files?per_page=100", rtok)
           pat = re.compile(r"^submissions/OPT-0[1-5]/v1/[a-z0-9][a-z0-9._-]{1,95}/(candidate\.sbean|metadata\.json|notes\.md)$")
@@ -419,31 +429,36 @@ jobs:
               raise SystemExit(f"Optimiser PR must touch exactly one submission directory, got {sorted(sub_dirs)}")
           sub_id = sorted(sub_dirs)[0].rsplit("/", 1)[1]
 
-          # Wait briefly if GitHub lazily reports mergeable_state == unknown.
-          for _ in range(3):
-              if str(pr.get("mergeable_state") or "").lower() != "unknown":
-                  break
-              time.sleep(2.0)
-              _, pr = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}", rtok)
+          if not reconcile_merged:
+              # Wait briefly if GitHub lazily reports mergeable_state == unknown.
+              for _ in range(3):
+                  if str(pr.get("mergeable_state") or "").lower() != "unknown":
+                      break
+                  time.sleep(2.0)
+                  _, pr = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}", rtok)
 
-          _req("POST", f"https://api.github.com/repos/{repo}/pulls/{pr_num}/reviews", rtok, {
-              "event": "APPROVE",
-              "commit_id": head_sha,
-              "body": (
-                  f"Automated RSI@home Alpha empirical evaluation approved commit `{head_sha}` "
-                  f"for **research archive only** (`proof_verified: false`, `autonomous_production_promotion_allowed: false`).\n"
-                  f"- Receipt SHA-256: `{signed.get('receipt_sha256')}`"
-              ),
-          })
-          subprocess.run(
-              ["gh", "pr", "merge", pr_num, "--repo", repo, "--squash", "--match-head-commit", head_sha],
-              check=True,
-              env={**os.environ, "GH_TOKEN": rtok},
-          )
-          _, post_pr = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}", rtok)
-          if post_pr.get("merged") is not True:
-              raise SystemExit("Archive merge not confirmed live.")
-          merge_sha = str(post_pr.get("merge_commit_sha") or "").lower()
+              _req("POST", f"https://api.github.com/repos/{repo}/pulls/{pr_num}/reviews", rtok, {
+                  "event": "APPROVE",
+                  "commit_id": head_sha,
+                  "body": (
+                      f"Automated RSI@home Alpha empirical evaluation approved commit `{head_sha}` "
+                      f"for **research archive only** (`proof_verified: false`, `autonomous_production_promotion_allowed: false`).\n"
+                      f"- Receipt SHA-256: `{signed.get('receipt_sha256')}`"
+                  ),
+              })
+              subprocess.run(
+                  ["gh", "pr", "merge", pr_num, "--repo", repo, "--squash", "--match-head-commit", head_sha],
+                  check=True,
+                  env={**os.environ, "GH_TOKEN": rtok},
+              )
+              _, post_pr = _req("GET", f"https://api.github.com/repos/{repo}/pulls/{pr_num}", rtok)
+              if post_pr.get("merged") is not True:
+                  raise SystemExit("Archive merge not confirmed live.")
+              merge_sha = str(post_pr.get("merge_commit_sha") or "").lower()
+          else:
+              merge_sha = str(pr.get("merge_commit_sha") or "").lower()
+              if not re.fullmatch(r"[0-9a-f]{40}", merge_sha):
+                  raise SystemExit(f"Invalid merge_commit_sha on merged PR #{pr_num}: {merge_sha!r}")
           receipt_b64 = base64.b64encode(json.dumps(signed, sort_keys=True, separators=(",", ":")).encode("utf-8")).decode("ascii")
           d_status, _ = _req(
               "POST",
@@ -462,5 +477,6 @@ jobs:
                   },
               },
           )
-          print(f"Merged PR #{pr_num} ({merge_sha}) and dispatched publish-optimiser-data.yml (HTTP {d_status}).")
+          action_lbl = "Reconciled merged" if reconcile_merged else "Merged"
+          print(f"{action_lbl} PR #{pr_num} ({merge_sha}) and dispatched publish-optimiser-data.yml (HTTP {d_status}).")
           PY
