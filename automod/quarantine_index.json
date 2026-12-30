@@ -6745,20 +6745,28 @@
       "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6NrnHA": {
-      "active": true,
+      "active": false,
       "body_sha256": "ba66a62ae1913fa3b474efb16804282f71532e4859d8a6e91e801e2a0d8790cb",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6NrnHA",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": true,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "ESCALATE",
+      "recovered_policy_version": "1.2.1",
+      "recovered_utc": "2026-12-30T10:07:04Z",
+      "recovery_reason": "registry_sync_reevaluation_allow",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-29T22:15:09Z",
-      "would_enforce_decision": "ESCALATE"
+      "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6Ojc4w": {
       "active": false,
@@ -6785,20 +6793,28 @@
       "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6aLVwQ": {
-      "active": true,
+      "active": false,
       "body_sha256": "cfbb528bcba2a8ec5b3edafbeccb91629dff77ad007856c5a9e5fcfc278e5ae5",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6aLVwQ",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": true,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "ESCALATE",
+      "recovered_policy_version": "1.2.1",
+      "recovered_utc": "2026-12-30T10:07:04Z",
+      "recovery_reason": "registry_sync_reevaluation_allow",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-30T08:17:07Z",
-      "would_enforce_decision": "ESCALATE"
+      "would_enforce_decision": "ALLOW"
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
@@ -7643,5 +7659,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T08:17:12Z"
+  "updated_utc": "2026-12-30T10:07:04Z"
 }

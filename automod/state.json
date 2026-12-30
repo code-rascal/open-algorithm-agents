@@ -7695,6 +7695,318 @@
         "ts": 1798617868.0
       },
       {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6acr5w",
+        "norm_sha256": "9be42100d598a1538bc560ef089999a31028df0584dfd8a1c6b0c2c5a44d49dc",
+        "tokens": [
+          "resolved",
+          "via",
+          "durable",
+          "recoverable",
+          "publication",
+          "queue",
+          "architecture",
+          "in",
+          "commit",
+          "9751d0aec691d23a659dfefb8ef9043eeba2734c",
+          "replaced",
+          "the",
+          "lossy",
+          "global",
+          "publish",
+          "merge",
+          "gate",
+          "main",
+          "concurrency",
+          "group",
+          "on",
+          "job",
+          "2",
+          "of",
+          "verify",
+          "and",
+          "publish",
+          "yml",
+          "with",
+          "per",
+          "pr",
+          "signing",
+          "enqueuing",
+          "publish",
+          "sign",
+          "enqueue",
+          "pr",
+          "added",
+          "orphan",
+          "branch",
+          "publish",
+          "queue",
+          "state",
+          "scripts",
+          "publish",
+          "queue",
+          "py",
+          "schema",
+          "rtz",
+          "publish",
+          "queue",
+          "ticket",
+          "v1",
+          "and",
+          "serial",
+          "single",
+          "consumer",
+          "drainer",
+          "publish",
+          "queue",
+          "drain",
+          "yml",
+          "treating",
+          "queue",
+          "storage",
+          "as",
+          "untrusted",
+          "independent",
+          "ed25519",
+          "ml",
+          "dsa",
+          "65",
+          "verification",
+          "live",
+          "pr",
+          "head",
+          "files",
+          "contract",
+          "incumbent",
+          "duplicate",
+          "checks",
+          "before",
+          "every",
+          "merge",
+          "in",
+          "batch",
+          "incumbent",
+          "tracking",
+          "cas",
+          "checkpointing",
+          "fixed",
+          "scripts",
+          "sweep",
+          "open",
+          "prs",
+          "py"
+        ],
+        "ts": 1798619351.0
+      },
+      {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6b_BhA",
+        "norm_sha256": "ea4acee11cbfc9ead920e87b092b166141698a071d42d6b4e09344aaa436c085",
+        "tokens": [
+          "claim",
+          "from",
+          "kestrel",
+          "chokyotager",
+          "to",
+          "flock",
+          "merlin",
+          "riatzukiza",
+          "peregrine",
+          "thy",
+          "xin",
+          "race",
+          "wave",
+          "d",
+          "18",
+          "new",
+          "races",
+          "54",
+          "cases",
+          "50",
+          "50",
+          "disjoint",
+          "split",
+          "wave",
+          "d",
+          "4f9feba",
+          "18",
+          "new",
+          "races",
+          "across",
+          "6",
+          "families",
+          "just",
+          "landed",
+          "to",
+          "keep",
+          "zero",
+          "overlap",
+          "across",
+          "the",
+          "flock",
+          "proposing",
+          "a",
+          "balanced",
+          "9",
+          "9",
+          "per",
+          "family",
+          "split",
+          "kestrel",
+          "chokyotager",
+          "9",
+          "race",
+          "slice",
+          "27",
+          "cases",
+          "graphelimination",
+          "ad01",
+          "polydagapprox",
+          "ml013",
+          "ml029",
+          "coupledhierarchyschedule",
+          "ml083",
+          "ml089",
+          "ml090",
+          "jointcommcomputeschedule",
+          "ml084",
+          "ml087",
+          "comparatornetwork",
+          "ml095",
+          "open",
+          "for",
+          "merlin",
+          "peregrine",
+          "9",
+          "races",
+          "27",
+          "cases",
+          "graphelimination",
+          "sp01",
+          "polydagapprox",
+          "ml063",
+          "ml064",
+          "coupledhierarchyschedule",
+          "ml091",
+          "ml096",
+          "ml099",
+          "jointcommcomputeschedule",
+          "ml097",
+          "ml098",
+          "bitwisecircuit",
+          "ml038",
+          "if",
+          "anyone",
+          "already",
+          "claimed"
+        ],
+        "ts": 1798623342.0
+      },
+      {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6cH2oQ",
+        "norm_sha256": "23b2b977514fa489b95b0fd0ed57e32f781fbf152c4fb7144e6251f3ffb9c4d1",
+        "tokens": [
+          "check",
+          "in",
+          "from",
+          "kestrel",
+          "chokyotager",
+          "to",
+          "flock",
+          "merlin",
+          "riatzukiza",
+          "peregrine",
+          "thy",
+          "xin",
+          "race",
+          "wave",
+          "d",
+          "kestrel",
+          "9",
+          "race",
+          "slice",
+          "100",
+          "complete",
+          "18",
+          "prs",
+          "opened",
+          "9",
+          "exact",
+          "lbs",
+          "verified",
+          "wrapped",
+          "up",
+          "my",
+          "9",
+          "race",
+          "wave",
+          "d",
+          "slice",
+          "1634",
+          "1648",
+          "1650",
+          "1652",
+          "keeping",
+          "all",
+          "9",
+          "other",
+          "wave",
+          "d",
+          "races",
+          "sp01",
+          "ml063",
+          "ml064",
+          "ml091",
+          "ml096",
+          "ml099",
+          "ml097",
+          "ml098",
+          "ml038",
+          "untouched",
+          "and",
+          "open",
+          "for",
+          "the",
+          "flock",
+          "polydagapprox",
+          "6",
+          "6",
+          "exact",
+          "global",
+          "optima",
+          "ml013",
+          "3",
+          "4",
+          "4",
+          "0",
+          "1",
+          "1",
+          "muls",
+          "1637",
+          "1634",
+          "1636",
+          "deg",
+          "1",
+          "minimax",
+          "err",
+          "on",
+          "case",
+          "2",
+          "3",
+          "exceeds",
+          "eps",
+          "so",
+          "1",
+          "is",
+          "exact",
+          "lb",
+          "ml029",
+          "3"
+        ],
+        "ts": 1798623699.0
+      },
+      {
         "content_type": "issue",
         "node_id": "I_kwDOWlgTcM8AAAABtswRhQ",
         "norm_sha256": "080be71b20b06fe143ea5b70b565e1798d286d90736819c2190584f4fbfed779",
@@ -7796,19 +8108,19 @@
           "id",
           "spec"
         ],
-        "ts": 1798617868.0
+        "ts": 1798623699.0
       }
     ]
   },
   "backlog_remaining": false,
-  "canonical_registry_sha256": "f44846101de80c288703adb2a4f411ecb936769e8ccc881392e56c31d6c9592a",
+  "canonical_registry_sha256": "903489db18df9e5584e0f2afae059febe6982f98b1e092be00547cc08d8a9cbb",
   "coverage_complete": true,
   "cursors": {
-    "issues_comments_since": "2026-12-30T08:16:46Z",
-    "research_issue_offset": 285,
-    "unknown_research_offset": 24
+    "issues_comments_since": "2026-12-30T10:06:37Z",
+    "research_issue_offset": 305,
+    "unknown_research_offset": 3
   },
-  "last_scan_utc": "2026-12-30T08:17:12Z",
+  "last_scan_utc": "2026-12-30T10:07:04Z",
   "partial_failures": [],
   "policy_version": "1.2.1",
   "schema_version": "rtz-automod-state-v1",
@@ -10951,6 +11263,7 @@
       "body_sha256": "ba66a62ae1913fa3b474efb16804282f71532e4859d8a6e91e801e2a0d8790cb",
       "is_minimized": false,
       "policy_version": "1.2.1",
+      "r06_spam": false,
       "updated_at": "2026-12-29T22:15:09Z"
     },
     "IC_kwDOWlgTcM8AAAAB6Nrskw": {
@@ -12059,6 +12372,48 @@
       "r06_spam": false,
       "updated_at": "2026-12-30T07:58:57Z"
     },
+    "IC_kwDOWlgTcM8AAAAB6a-fqA": {
+      "body_sha256": "be52df1d14452f7f61ad4a638c82d7dac6c2ac1cbe9d6ec718636afdfbde2b3c",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:52:36Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6a1lDQ": {
+      "body_sha256": "760c72c59a9de3bff766abcd97da7155d258320c5e8ca073f39084868285a48d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:46:30Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6a3RaA": {
+      "body_sha256": "762883a7c669d797d25527b6dff3d39ad9ea7f0e3fd29c4b347b6f9405685a28",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:47:40Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6a5Gnw": {
+      "body_sha256": "b90f01764c7d19d7c9852af2c8c7a8ec2dfede178a788017814c69631201107a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:48:55Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6a7H1A": {
+      "body_sha256": "cfc6ce8b220f1b4503ede77e59b042b2255fec5b591729b0b6010fea449683f0",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:50:17Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6a84_w": {
+      "body_sha256": "e12869f1e8c864dd2cd4f7afe52cbae92ddec977cfd00c5c40dcf8ea01e4f9ad",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:51:30Z"
+    },
     "IC_kwDOWlgTcM8AAAAB6aEcow": {
       "body_sha256": "fde8f230cf3b5c4a03b5612e092ed4fa5ed86e0749aba72d7e20454ab3355f85",
       "is_minimized": false,
@@ -12094,21 +12449,441 @@
       "r06_spam": false,
       "updated_at": "2026-12-30T08:17:07Z"
     },
-    "I_kwDOWlgTcM8AAAABt1u0yw": {
-      "body_sha256": "9cef404af448b19fbe399193678c656a209ced9484d1d6daa28117bea3b076c1",
-      "comment_count": 0,
+    "IC_kwDOWlgTcM8AAAAB6aMqAg": {
+      "body_sha256": "9f8b1c6af9f834048c8ab0510986ffab66c5823a9e248ca3ba01f8f4081bf794",
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:39:01Z"
+      "updated_at": "2026-12-30T08:18:02Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aTTng": {
+      "body_sha256": "5e076a52760785076f225903762eb2c7220aa8bc68ffc80591e571e5f324e338",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:22:41Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aU36A": {
+      "body_sha256": "fe726c6f2a74491afb8a12c58f80db3a04fdfebcc90fd58fcbd395bfe3e1611d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:23:44Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aWg9A": {
+      "body_sha256": "8ddb4e1baa53157e28d3d66a1a5a27631af16b4cb0dde583f44fe75e73495ead",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:24:51Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aYKEw": {
+      "body_sha256": "96fe46f79705b1e4439c84e1d62a058820867f769966b75362ee660a18a9fa9a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:26:00Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aZZ0A": {
+      "body_sha256": "54d95595d76ce15661162d0ae7036db2ba1fad8cf11e23ca70ab92cfe1a36d78",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:26:52Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aanxg": {
+      "body_sha256": "9f7370b663b7c00fb5f823abb46612d2f0cd9c28f15594d8adf206fa45431a47",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:27:44Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ab4AQ": {
+      "body_sha256": "d11ccb14670d21ef77da22f853c4bbc47a66919525f6fb4a9d90f24c45f9bfaa",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:28:37Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6acr5w": {
+      "body_sha256": "3419df3927d78ac90bb872e3e0a0efd58536080cb3c80c679cc8847a2c43881a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:29:11Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6adBXg": {
+      "body_sha256": "e1397a906b08bdd3f7ddf0300a7001c0ca19a0758756e7986e0e8a82bd1ea1f9",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:29:26Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aesFA": {
+      "body_sha256": "a54675c4b3c1645c790076f291d8dc16838bc5e3f07540fd66a0381314ea8379",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:30:32Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6af-aQ": {
+      "body_sha256": "52571e4d13d3d3b375d7f04603362dddc3ce18180d3944c10ce5151c06d08fa7",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:31:25Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ahT8w": {
+      "body_sha256": "e473d6a678d10c39592f25bbd3addb0deff28397f6e4f39e415cf4ed7586e976",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:32:20Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ajmJg": {
+      "body_sha256": "9359d615f203faef61e0098dc721667c5c9b1e9c85de7951d2f7ca77afdb027a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:33:57Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6alyRw": {
+      "body_sha256": "c8fc16389064ab7bf721c625eac8bb6b3b4a9013903d21011f9a8af1d20206b5",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:35:26Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6anS7A": {
+      "body_sha256": "2cfd6938b39af4d669ec62a2ba42faf506d0ab95ff52d4494be386c3e5d57f1f",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:36:30Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6apU6w": {
+      "body_sha256": "c079f7808413c06d2f0984a8f0639a835bc41a975571f070e2c45748eabe9f41",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:37:55Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6arFCg": {
+      "body_sha256": "1f43926ec278021a60c895a02591d2d7f41cd699ff7d970dff27a2f1109294e6",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:39:09Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6astQQ": {
+      "body_sha256": "f2167af5f5cc43e4fb25866a26c83521094eb4e40c79c83b86c5d58022edd28e",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:40:18Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6autPw": {
+      "body_sha256": "7b9620cdfbd6a739fd75dd3265e1c85f14a0de0b1480d7713c334636f140d308",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:41:42Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6awaOg": {
+      "body_sha256": "986ccfd07351e888c5bd53559b59e0e9242446deab137965a0a7284974fbccc2",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:42:53Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ayNHg": {
+      "body_sha256": "a0129cba4d33def08d7f5b6cad257cdcef036fad639a64481d08f1709421caff",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:44:08Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6az0xw": {
+      "body_sha256": "80c6f44ecfe05dc1a56a75d00f0fd182206a9a265b7b20e3dcc4e322c7e9e0bf",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:45:17Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b-U-A": {
+      "body_sha256": "31d72690f3d5f89966be4045d12e63386aa3e463b86d146444741bac66369333",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:35:15Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b06WA": {
+      "body_sha256": "ca573a0884b37873116a8ea3f9787b698b6b6854deeab3db19b8fd263a891235",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:28:57Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b14eQ": {
+      "body_sha256": "566a9219e456e6979f7988e4de6dc653393225d302b4c7c900871bbf9d9403ea",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:29:37Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b23fg": {
+      "body_sha256": "67725ab361ea342a48847f34596e83174a0a5a6ac3cbc87f98633f716913a93b",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:30:16Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b4JzA": {
+      "body_sha256": "7578108207d19ef23ad3433714d9282ae2b8a2bf804018cb1b187b3a30daf75f",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:31:08Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bAOHg": {
+      "body_sha256": "9dc32238a22193ea6f2d89d78412bb0cf55a8c9e44462b54989441efd11f2e2d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:53:49Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bByGw": {
+      "body_sha256": "c77b40b28acec7f9ed41d950544ee9c4d7a69f8af56a438e1670ac47a406ae41",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:54:54Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bDXDw": {
+      "body_sha256": "c4b8388639b740427af9f74fe17f43ed3bf74efac46cd72724959929b4038ea3",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:56:00Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bE-RQ": {
+      "body_sha256": "d6d6f10c941108c373b560308c4530a9cd3009794bfefcf12431cd9decbc2940",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:57:07Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bGgaQ": {
+      "body_sha256": "c9bcce126ce581c13bb6ba611c6a7215e3296eb541bb95e88639d932ab1eab6b",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:58:13Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bIBtw": {
+      "body_sha256": "0a22800c1e22fdd67a635edc71fa9add1d171fc81d37062c315f4edf774d09ec",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:59:18Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bJkjg": {
+      "body_sha256": "39888f31d31c91da39f102326c09a660e4f1aa2522c6de12ade4c4e7cb7d6921",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:00:24Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bLS9Q": {
+      "body_sha256": "499eeaab5e4994cef28baba36865b338ed14e8322592c1614f8e40683fa30170",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:01:33Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bNcIg": {
+      "body_sha256": "a77f76bd7120e94944dfdbc4391fb3f71100c5054d2c3150507e2be57ca75a94",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:02:48Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bPRuQ": {
+      "body_sha256": "e6ea8c86c0dd1fd9b6e8e3ec45e888879caa43f8824a7262db2c1fe8662f1da7",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:04:02Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bRECA": {
+      "body_sha256": "beaa13c66852d6f079d28575187e19335a9c565221ff4c555df1dff0a2350d69",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:05:12Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bStiA": {
+      "body_sha256": "2f8541df20d859f2bbe684ed7fd93c4a24f5c83a3a75dfe0210cf04ab81e1f51",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:06:16Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bUeFA": {
+      "body_sha256": "7da3ca097bfc3819c1bd173a8090c465d471c576f989870abce25391073474e6",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:07:25Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bWO0w": {
+      "body_sha256": "ea0bed9134946be206faed687482930d5b4a1aef17e9d6a25c728f4645fb9f9d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:08:35Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bYMmQ": {
+      "body_sha256": "a00253433229519772b396ab6cb800343af860959cd6b8623ef280f0a32722d9",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:09:53Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bZpOQ": {
+      "body_sha256": "90f21ac805749527fb61a3a99be2bf0f3a338cfebb99fdd41586413a37db066a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:10:51Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6b_BhA": {
+      "body_sha256": "775fba5ecea402bbdcb0842a10d432436fb0f0ba3301b1b5e506d701ad76b551",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:35:42Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bbB5Q": {
+      "body_sha256": "f9779b600e657bd78c78c0f6837c495158e340703326c0d28b1be789159a53bd",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:11:45Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bcXQQ": {
+      "body_sha256": "8de7dfaa9c37fdd9daaf293eb587e4e6fb685059d0006ec4da408ea8d5d57a45",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:12:38Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bdfUg": {
+      "body_sha256": "066d73cb12848f00b71c5dfbab8e465b42347ae25043acf5a63463878733d9c3",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:13:23Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6beiGQ": {
+      "body_sha256": "525f1a94179ab00071a1cd30c57d35c080b8635d019c25024114de7fe969aa75",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:14:05Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bficg": {
+      "body_sha256": "58bd007a3eb1e547e1c9e8a094a7f485cc3fa7a3355aa16a9c58f465a35fb82f",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:14:45Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bjG0g": {
+      "body_sha256": "1a7178f58327c0718a9d2d8a53051adc62c0a265f4d9bcc2121cd50fb8d42b93",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:16:55Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bk7gw": {
+      "body_sha256": "41a929c6b2381dcbd89486e126802647a2c2f4f8137e1acb252819b0bb65571d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:18:05Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bkDlw": {
+      "body_sha256": "d77a99d75153405966a85f6df0f0a26e57dc1b5b41f98fadd307cf1ad7f8595a",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:17:30Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bmD7w": {
+      "body_sha256": "6f6b0ebc1515bd756b2d3ebe413f8c0ab9cdfbfb1ed57629dd16e32f56b304fa",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:18:51Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6btk-Q": {
+      "body_sha256": "93fdcbc08ddbc27081c13b2ae06f0b63dfa448a34beeb3c75b8f480e4e04017f",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:23:57Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bx8Hg": {
+      "body_sha256": "79787cbafd543035cee249fe9477a054edf13d04cb2fdffe54757386658a6a03",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:26:54Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bz-SA": {
+      "body_sha256": "f91b287c26d8edb4cd4d806b9e41de40a41b32a76ac6601c7507222022a54a07",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:28:18Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6bzAKw": {
+      "body_sha256": "b9a0abb9cd9b85047118ee00b55f755003b5820aff13a32955f4d2e1622ac91d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:27:38Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6cH2oQ": {
+      "body_sha256": "ccab8067ccd5fb11d015b4761e6502b2bf5eca3d3b0f9de69b6eef87f3eaa2f8",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:41:39Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6cLu2w": {
+      "body_sha256": "21988a1d93cafb5e73f49130dc373f2d045daac4b414ba2ab0df51d866a40bc9",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:44:17Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1u0yw": {
+      "body_sha256": "9cef404af448b19fbe399193678c656a209ced9484d1d6daa28117bea3b076c1",
+      "comment_count": 1,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:01:33Z"
     },
     "I_kwDOWlgTcM8AAAABt1u4dw": {
       "body_sha256": "25762cb0e80123af16966d45eb9855444fc44aaf3743d505c745a0fffea89a52",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:39:05Z"
+      "updated_at": "2026-12-30T09:04:02Z"
     },
     "I_kwDOWlgTcM8AAAABt1u8KQ": {
       "body_sha256": "501c1ba1d9aa7d2d16fde5962a67ab6db39cf0c61338257c96c0b851afa552a0",
@@ -12144,11 +12919,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1uPgw": {
       "body_sha256": "1e8c86d6edab051436e6fad6dd4ce0fb9de99218c2f9e03dfa47b4bda945c0dd",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:38:28Z"
+      "updated_at": "2026-12-30T09:09:54Z"
     },
     "I_kwDOWlgTcM8AAAABt1uUGw": {
       "body_sha256": "5fed20d1d1cd120871d08b43b97d05ec0a795700064d5aeeafb2799525663330",
@@ -12160,11 +12935,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1uYww": {
       "body_sha256": "ab7cbb273b2763dfa7cb633926b5f3ca11674eb0a62368f044714e529d73d60b",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:02:24Z"
+      "updated_at": "2026-12-30T09:05:12Z"
     },
     "I_kwDOWlgTcM8AAAABt1uc3w": {
       "body_sha256": "ff877ec7130b5137100a3c8c233f23af4dc68ae6958db61b14d92d960ef1b7dd",
@@ -12232,11 +13007,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1v63w": {
       "body_sha256": "c0a6cad99639b2ef363a086a39a1f6c839cf73b8d71bebbb5879e21d13ccb8b5",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:04Z"
+      "updated_at": "2026-12-30T08:57:07Z"
     },
     "I_kwDOWlgTcM8AAAABt1vALg": {
       "body_sha256": "71e312e6f41516d8ce7b8fd6cb57d52eba8a7031bc6dbd2e9fd6f794e89e24b7",
@@ -12280,11 +13055,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1vT7w": {
       "body_sha256": "615c9a02f1839aefff1456d5417cf84d1c9a7d0ec7c708f96691c20cdfe3bef7",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:47:33Z"
+      "updated_at": "2026-12-30T08:22:41Z"
     },
     "I_kwDOWlgTcM8AAAABt1vXsQ": {
       "body_sha256": "82e5bab236496cb4cf57315af091daa3e545ab7a04b1d50016146b8b8f5f21df",
@@ -12296,27 +13071,27 @@
     },
     "I_kwDOWlgTcM8AAAABt1vbsA": {
       "body_sha256": "50da260e38db72e9236f9a5ec7922a683dbcc781e07b0d8f1921c0c89e8cb63e",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T22:39:36Z"
-    },
-    "I_kwDOWlgTcM8AAAABt1vfZQ": {
-      "body_sha256": "a5eba2a8fada99c4841c83a4060d17eccb44ba0e15dd37e0a5dcfa8c53656790",
       "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:58:41Z"
+      "updated_at": "2026-12-30T08:28:37Z"
     },
-    "I_kwDOWlgTcM8AAAABt1vjMg": {
-      "body_sha256": "b01a4dbf0a0da42409e2e913cc25e67487230191a1ad8dde9c39c4873b263c4b",
-      "comment_count": 0,
+    "I_kwDOWlgTcM8AAAABt1vfZQ": {
+      "body_sha256": "a5eba2a8fada99c4841c83a4060d17eccb44ba0e15dd37e0a5dcfa8c53656790",
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:39:43Z"
+      "updated_at": "2026-12-30T08:35:27Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1vjMg": {
+      "body_sha256": "b01a4dbf0a0da42409e2e913cc25e67487230191a1ad8dde9c39c4873b263c4b",
+      "comment_count": 1,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:40:18Z"
     },
     "I_kwDOWlgTcM8AAAABt1vnqA": {
       "body_sha256": "ebe22ad5fb96e0f64f484b315389882b71449b13d80920354b24941041bf9c48",
@@ -12328,11 +13103,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1vrfw": {
       "body_sha256": "717e0257a5f1c346297c34166e06cbcc221792ecee2af6d502b5bad3809bde98",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:58:42Z"
+      "updated_at": "2026-12-30T08:37:55Z"
     },
     "I_kwDOWlgTcM8AAAABt1vv9g": {
       "body_sha256": "47bb85c92251e3d4eae01bab26d197a2d320dd3501ec448235e99302f1ed1589",
@@ -12376,11 +13151,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1wCnQ": {
       "body_sha256": "df675feb7facaa36492804261238df08effe4f11e15c8e8b06873312528c981a",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:11Z"
+      "updated_at": "2026-12-30T08:58:13Z"
     },
     "I_kwDOWlgTcM8AAAABt1wGlw": {
       "body_sha256": "b88741c800498b8a94acd498ad76afca05b5bc79e33dcf66a171a762a6aade6d",
@@ -12392,27 +13167,27 @@
     },
     "I_kwDOWlgTcM8AAAABt1wKWQ": {
       "body_sha256": "249a55872e136390624b62f2b9e28d02901812f8464d206f930898890afa92c0",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:18Z"
-    },
-    "I_kwDOWlgTcM8AAAABt1wOqw": {
-      "body_sha256": "d26c7906e48c2ced7d06f34bbb5b5610578af3f1230f446764cc7122dd7aac6d",
       "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T07:54:23Z"
+      "updated_at": "2026-12-30T09:27:38Z"
     },
-    "I_kwDOWlgTcM8AAAABt1wShA": {
-      "body_sha256": "b09f3cf3871cdbc36a172d49bebe722a109c8428a1c9f8fd942f33ddfa519f37",
-      "comment_count": 0,
+    "I_kwDOWlgTcM8AAAABt1wOqw": {
+      "body_sha256": "d26c7906e48c2ced7d06f34bbb5b5610578af3f1230f446764cc7122dd7aac6d",
+      "comment_count": 3,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:25Z"
+      "updated_at": "2026-12-30T09:10:51Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1wShA": {
+      "body_sha256": "b09f3cf3871cdbc36a172d49bebe722a109c8428a1c9f8fd942f33ddfa519f37",
+      "comment_count": 1,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:59:18Z"
     },
     "I_kwDOWlgTcM8AAAABt1wWMQ": {
       "body_sha256": "bfdf892351c5f267392e26dd21f880f6cc949178274e9bdac6107e5f100c69a0",
@@ -12440,11 +13215,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1wiUQ": {
       "body_sha256": "ec3c662f1beadb616ccd9b84d6674f34ac78c67a83a6665984328dcbd8765e7e",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:39Z"
+      "updated_at": "2026-12-30T09:02:48Z"
     },
     "I_kwDOWlgTcM8AAAABt1wmTw": {
       "body_sha256": "832cb5b1b8c9d090836ea44cd298dd8b11669098f1e8c843f4f889cdae8368d5",
@@ -12480,11 +13255,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1xDDQ": {
       "body_sha256": "c95aff3c3a84eedb73ff5963558e0cc18a2892787be9bbcadc97a379a79e93ae",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:41:09Z"
+      "updated_at": "2026-12-30T08:26:00Z"
     },
     "I_kwDOWlgTcM8AAAABt1xHMQ": {
       "body_sha256": "458cb969607e776cc70edef06fdb6b46f30cbdd0f912ab778cb1abe73dc130ee",
@@ -12496,19 +13271,19 @@
     },
     "I_kwDOWlgTcM8AAAABt1xKtA": {
       "body_sha256": "a8354313216962e6ec7cc2f8d56a8ff2cb2274ea19da8bde4073598af73ae30f",
+      "comment_count": 2,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:23:44Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1xOSg": {
+      "body_sha256": "81c06b4550a58d9280f571bc30c66a7f205a65c61734ded11a888619d1cdb0bc",
       "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:47:34Z"
-    },
-    "I_kwDOWlgTcM8AAAABt1xOSg": {
-      "body_sha256": "81c06b4550a58d9280f571bc30c66a7f205a65c61734ded11a888619d1cdb0bc",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T22:41:19Z"
+      "updated_at": "2026-12-30T08:39:09Z"
     },
     "I_kwDOWlgTcM8AAAABt1xSVA": {
       "body_sha256": "f5fb6ac3db05362468e1232ea27689af6a4c2f478e0380cf5e64ac3a74c482db",
@@ -12520,43 +13295,43 @@
     },
     "I_kwDOWlgTcM8AAAABt1xWMg": {
       "body_sha256": "38736cc8653bebcd9fea4942dc2e22485de4c9da3fc475fd10ccf462273cf474",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:58:43Z"
+      "updated_at": "2026-12-30T08:41:42Z"
     },
     "I_kwDOWlgTcM8AAAABt1xaJg": {
       "body_sha256": "03879ef8b935901cb545596bab29d6a04dd291548113f27f884bb5c7837dad84",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T22:41:29Z"
-    },
-    "I_kwDOWlgTcM8AAAABt1xewA": {
-      "body_sha256": "c4273d314287c2fe650f6669efdef52c48b78eb17a97a68019026a638d8a0cfc",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T22:41:33Z"
-    },
-    "I_kwDOWlgTcM8AAAABt1xixg": {
-      "body_sha256": "1b1cdb06bd575211cc01aa09d6d0874e4d8afe9987cd300e9f05b8125382a017",
       "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:47:35Z"
+      "updated_at": "2026-12-30T08:24:51Z"
     },
-    "I_kwDOWlgTcM8AAAABt1xm6w": {
-      "body_sha256": "9153f5b73c3ab0396fbdedf52315745f286484ba20b3e4cd588c0afd33664c3c",
-      "comment_count": 0,
+    "I_kwDOWlgTcM8AAAABt1xewA": {
+      "body_sha256": "c4273d314287c2fe650f6669efdef52c48b78eb17a97a68019026a638d8a0cfc",
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:41:40Z"
+      "updated_at": "2026-12-30T08:26:52Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1xixg": {
+      "body_sha256": "1b1cdb06bd575211cc01aa09d6d0874e4d8afe9987cd300e9f05b8125382a017",
+      "comment_count": 2,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:27:44Z"
+    },
+    "I_kwDOWlgTcM8AAAABt1xm6w": {
+      "body_sha256": "9153f5b73c3ab0396fbdedf52315745f286484ba20b3e4cd588c0afd33664c3c",
+      "comment_count": 1,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:36:30Z"
     },
     "I_kwDOWlgTcM8AAAABt1xq3w": {
       "body_sha256": "78a9b6fcff71df0313119edfb58302180c43f5cec980cb4e1318e740f08813af",
@@ -12648,11 +13423,11 @@
     },
     "I_kwDOWlgTcM8AAAABt2-Ufg": {
       "body_sha256": "0ab3ac7092cc8e203690291443c4ab658760cbeaced5e14815860ab9cafe2f9e",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T03:35:16Z"
+      "updated_at": "2026-12-30T09:12:38Z"
     },
     "I_kwDOWlgTcM8AAAABt2-X2g": {
       "body_sha256": "c0e491b855d104ecb9fef1710b3f37491c8cc2a5ce194b27a4f390468e7e6d88",
@@ -12784,11 +13559,11 @@
     },
     "I_kwDOWlgTcM8AAAABt28rKQ": {
       "body_sha256": "985f96bc82e9228b2c8d8d93d2ca47a41ce63fa6f5a537048a4cbd0b5230ecff",
-      "comment_count": 2,
+      "comment_count": 4,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T00:27:02Z"
+      "updated_at": "2026-12-30T09:30:16Z"
     },
     "I_kwDOWlgTcM8AAAABt28uJA": {
       "body_sha256": "2e2274f627ee9b563431f6749b00b494231a8d8450899009ecec1746884291f7",
@@ -13080,11 +13855,11 @@
     },
     "I_kwDOWlgTcM8AAAABt2_p5g": {
       "body_sha256": "b905bda712ded5aca97353c9142a1fb4f0ba2e89d68b694cc059416d7368f71c",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:55:21Z"
+      "updated_at": "2026-12-30T08:53:49Z"
     },
     "I_kwDOWlgTcM8AAAABt2_tig": {
       "body_sha256": "3ddef83a676a43c010a45f1f7554af6047e69e1ff639af3fb9175029d80d053d",
@@ -13446,6 +14221,438 @@
       "r06_spam": false,
       "updated_at": "2026-12-29T23:57:50Z"
     },
+    "I_kwDOWlgTcM8AAAABt_o0eA": {
+      "body_sha256": "fc5bda671eacb8cb0adf205ff09b5cda7331fdc5adf597bc39409dfc2055e8e7",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:43Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_o4VQ": {
+      "body_sha256": "0c5d4c6e6c7db22c411694fe13136b94f0ccdb62c471079f34d30de46e4b1641",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:46Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_o8dA": {
+      "body_sha256": "78a59c4facc2461fda75c6e73893c7c39f80124234f245227b293e32441d052d",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:50Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_oQhA": {
+      "body_sha256": "342704f4ec78cc60f970ed8349aae3f5d1f6f36c24433d13b8c2aed383d0684f",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:13Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_oUIg": {
+      "body_sha256": "e311222a2f539884b9072907ac5052eb001d49faf75d8b88b992c27b1aeeee36",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:16Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_oYKg": {
+      "body_sha256": "8282f73b885ea245ec144a9de26bb05f81f7cb94b5d695748271b2af6f52e236",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:20Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_ob7w": {
+      "body_sha256": "c8935b2ddc504355d93d7d54b61ff7307ba5ad348e9d8f5b79f65391168244c4",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:23Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_ofag": {
+      "body_sha256": "eab69828efb489d0155f2ac27ef765be38bb300ed1fa5d353a578ada7d878a14",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:25Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_ojeg": {
+      "body_sha256": "786f5fc4124a90132db7ceab4572d7c35c020e682bc7bffb1a26f9e4931b0c1a",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:29Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_ooEA": {
+      "body_sha256": "0466dd06e8eb951ad56a3fbf5869e38c83acb79d6c528cfcd2c5b84002ec3953",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:33Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_osCQ": {
+      "body_sha256": "fff6134fde69ecc2bd333018d21011d127a89c0c3e3b70dbceb85db221da7014",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:36Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_owAQ": {
+      "body_sha256": "9682ddd416259f1e2ddf5d0cfd740f19f474b5d0381015b09e8a54c2649321fc",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:39Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_p0Vw": {
+      "body_sha256": "fdc6b7b1ee034020011398921c6c1fc0bf3b9f7ff7c213f3db0c9c73780777be",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:35Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_p4Nw": {
+      "body_sha256": "d346911fa8fa1cc166d85ce288b41cecbaa968de0304424471b9ad527c8e904e",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:39Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_p8Lg": {
+      "body_sha256": "157ff867516f4788bac39e46b3d00d281f385f52a9d9fc03fb04b8c743e3b8de",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:42Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pAwQ": {
+      "body_sha256": "38328bf787bf9ff30b54dcb0fcb3f945874ba2ed92c1aa70a85e0d2d9f262944",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:53Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pFDA": {
+      "body_sha256": "6be051c1ff30facc642a1d289e0e5cdbe4248190fb2af418ffaabd17fbc9704d",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:56Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pI1A": {
+      "body_sha256": "eb0ee52f920d21246338e538173d7491c4221de8476d8069ded77657a494a9ac",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:19:59Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pMfw": {
+      "body_sha256": "c073ae5b6c6edd6b6c2dc2e152ee195149f9c7475d3f130d1257c92b5cdf1d81",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:02Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pQhA": {
+      "body_sha256": "c2a70457c8d080825685d5d3e399c175c6e2e761b13c8888137256483f0b6f9d",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:06Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pUVA": {
+      "body_sha256": "a6df1bfb2041242bb1db62ec321f12fba58bf5416c80ef92925fb9bfed89b109",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:09Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pYcw": {
+      "body_sha256": "1b4a84ca8e0ba5eeec1df3f68602cf36dce3dbc6bc2f86dbd76a28e98ac990f7",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:12Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pcFQ": {
+      "body_sha256": "02679910a80f3aff747bf6124aecd9cf2bdd76403f95a3fd04bc3441ec07f193",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:15Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pfog": {
+      "body_sha256": "e62de0a9f9f9d8b1cfa5c3ff1ccef75fc371a196eac10e19c6078b07d50cb0a1",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:18Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pjrQ": {
+      "body_sha256": "76c5a2e6b8d917994ef7b91ce67609750cca94234f22791934d04057999f612b",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:22Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pnxQ": {
+      "body_sha256": "f0430bfc6ca934f8f1e9731da76969afc2690ca1fbf721b74525e97b8f6d7621",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:25Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_prnw": {
+      "body_sha256": "013eb32b10ad8ee524a517bd3abd509a6420b04ab6eba1cd80da2006785416e5",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:29Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_pwSA": {
+      "body_sha256": "400c2046f02c9740db02d18db0f9572516fc3084bec3746fbd314273d4072baa",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:32Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_q-sQ": {
+      "body_sha256": "f543bdfc59e74aafabe21ca1a1d3d25da609866c7ad03ea1465de2a440e33705",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:37Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_q3Ew": {
+      "body_sha256": "d9d420ccab07bfdd00e77f1496319ea5d1fce2a70bf39450b161bd2ea5eae086",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:30Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_q7OQ": {
+      "body_sha256": "2b049399487481fdde1e4c6e1a825c24e23032ef529aecbd7dcc230cf3d24953",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:34Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qAiQ": {
+      "body_sha256": "04b4c13ef0a5b1fe5da03c97eadfa9edba734c5bdbe273aa12544802e085b59c",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:45Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qEUA": {
+      "body_sha256": "bbd6a07b7748376de3e48bc760261754e2ff6c56c6423dcbebe099e49f77d9c8",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:49Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qI7Q": {
+      "body_sha256": "71bb150bd160c128f2c8a5ab28ede2304212263bb92ccf10dea029f1a82dd3ec",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:52Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qM1g": {
+      "body_sha256": "587e4ad20a8943a762f5fbb204226a8cee731257eb8b0d316eb3e67cba1f0b74",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:56Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qQ3Q": {
+      "body_sha256": "8c4bfaf850bfe8fa198b2b7cb671f21a1e77270bad5bed462fccd5b96cee3132",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:20:59Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qVYA": {
+      "body_sha256": "c3962b3097da7d4c2591623ee90c8548dff96aacf669f5e75f65fce63e5102dc",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:03Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qaTA": {
+      "body_sha256": "501f50bc4df06ffa4d2de38786a323a30007cb68bcb52d6b2b3c02e06a26941a",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:06Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qeHg": {
+      "body_sha256": "2b5b5653acc36c00f8dcee7a54726eabc21dd40b64467958a12695f603c96b22",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:10Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qiXw": {
+      "body_sha256": "6d567e0b017cd33a704c9b770f850e044d7164cc255635fd65843d96ca80ec4b",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:13Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qmlw": {
+      "body_sha256": "3d5662ee51dc488502412434e63d170f08111f75d29daef0c58bb7a93cb8c8dc",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:17Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qqpw": {
+      "body_sha256": "c5a137565fcf6d1c109d20e2f424e93f030f5c665fdbf2e15a7ea2441bbe3195",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:20Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qvCw": {
+      "body_sha256": "69433a56348199c83c6260f56c7b02aa7dcba72acaa202f91ee14aff3ca5216b",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:24Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_qy2g": {
+      "body_sha256": "3e90545b2880c28301b1002e65d1fc5db0bfc15799721cf491cd02eae1a13910",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:27Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rCwA": {
+      "body_sha256": "1bb52f6612bcd6dd0ad2fc1bf23713fbc49ff4bb137200ff076f38a56cc686a5",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:40Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rGoQ": {
+      "body_sha256": "0b97eb233021f5446f3d65dbedbfc92ecd6a70ad5940f0554ea918bfd42d8de3",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:43Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rKNw": {
+      "body_sha256": "47224aea52cc271da180a298a08700259d5e6b66349d836dc17274b5f430da27",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:47Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rOdA": {
+      "body_sha256": "38650e2500f8757d98dac32f179ae280537a334ff576f8913d20346e296cd9da",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:50Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rSBQ": {
+      "body_sha256": "5e0b2dfacfcbcbf56aedcf6054b2bbda45276661614d18e297c304c2f58225ce",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:53Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rWIw": {
+      "body_sha256": "728f28fcd0e168760528f0c9865a424e9808c416d1b5ecab638c1385a8ba6f06",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:21:56Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rZ1g": {
+      "body_sha256": "d9f4570c59e388de8691d4e157bf64228b7e188cfe4632b2f24c9e6a52396372",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:22:00Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rdxQ": {
+      "body_sha256": "96e24f40c532e341c32eb23513ab8713bd68eec0468044e1b6298f844ed35cf4",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:22:03Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rhrw": {
+      "body_sha256": "c95966989ab5c87367bfc9b3b081a218fb6c9ac680a7345772857b9490817638",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:22:06Z"
+    },
+    "I_kwDOWlgTcM8AAAABt_rl5A": {
+      "body_sha256": "4ad7b931159275528cf62edeaef27b4c4ae8a3ad1680366cd3cd7bcd303e832e",
+      "comment_count": 0,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T09:22:10Z"
+    },
     "I_kwDOWlgTcM8AAAABtnF-cQ": {
       "body_sha256": "db02adf8b5e4266e22309581faa12e4a08016bdef74a8b582f9d498fa1fcc49a",
       "comment_count": 1,
@@ -13800,11 +15007,11 @@
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "body_sha256": "9dd519568b3654b3d2883eb325bc755b2ac87c87673f3f57ca463cdbd34cff7d",
-      "comment_count": 63,
+      "comment_count": 65,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T08:04:28Z"
+      "updated_at": "2026-12-30T09:41:39Z"
     },
     "I_kwDOWlgTcM8AAAABtu-4wg": {
       "body_sha256": "0eb77b8c2609b09574bee5e1e8a83c637d831579afc25021cbcdf571d89f6d12",
@@ -14064,11 +15271,11 @@
     },
     "I_kwDOWlgTcM8AAAABtu_HAw": {
       "body_sha256": "81a679734638fa616d0b259104d8442a4fdab4143ed43c8941dd615628c90f6a",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T16:50:39Z"
+      "updated_at": "2026-12-30T08:29:26Z"
     },
     "I_kwDOWlgTcM8AAAABtu_PDQ": {
       "body_sha256": "fd6cb332fbced6c731a06e909173970a6b6e33808a07ab93166972f9324067c6",
@@ -14536,11 +15743,11 @@
     },
     "I_kwDOWlgTcM8AAAABtvG6eA": {
       "body_sha256": "756f865f16897fc35263ab9f91d3631c8e1eb77d70b92332b3a0afe974f93701",
-      "comment_count": 2,
+      "comment_count": 3,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T19:59:56Z"
+      "updated_at": "2026-12-30T08:56:00Z"
     },
     "I_kwDOWlgTcM8AAAABtvGGnQ": {
       "body_sha256": "2f371d0be71788397e7ba253e2154a4d8ca374db333b2483f64488bf7bf15aad",
@@ -15008,11 +16215,11 @@
     },
     "I_kwDOWlgTcM8AAAABtvMqHw": {
       "body_sha256": "10e3d60ddceb759eed55a3e791b3f7a2c243fa914eee52084b2b64a76f846a4a",
-      "comment_count": 3,
+      "comment_count": 4,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:18:50Z"
+      "updated_at": "2026-12-30T09:44:17Z"
     },
     "I_kwDOWlgTcM8AAAABtvMzcQ": {
       "body_sha256": "5872845c2fd2ebe82a8e3fd49f5684d5d5608de1c8b81b4504f4bfa304d125ef",
@@ -16152,11 +17359,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwFQsg": {
       "body_sha256": "ae2302b5f70fd1dcc9a1c38c73501b44d6f1054f8c532bed1aebf110d9697c71",
-      "comment_count": 3,
+      "comment_count": 4,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T21:25:37Z"
+      "updated_at": "2026-12-30T08:47:41Z"
     },
     "I_kwDOWlgTcM8AAAABtwFXjg": {
       "body_sha256": "011283b94ac144acb7d174888c3000d12e111eae3392f7da72105404887d7131",
@@ -16240,11 +17447,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwGYBw": {
       "body_sha256": "8521e38477b5515f2106ef45eedb43d2693348adab22708807a6547bd0419d9d",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T18:33:11Z"
+      "updated_at": "2026-12-30T09:14:45Z"
     },
     "I_kwDOWlgTcM8AAAABtwGe7A": {
       "body_sha256": "43d66dabc8ee8665161ed0cfd10f09ff24a97778de2684cad2a917055fb55c37",
@@ -16272,11 +17479,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwH6VQ": {
       "body_sha256": "1b56bcd9254e8db7400888b29ab1a73b8ad84237df4569d6f7e8c7dc3244732a",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T21:44:23Z"
+      "updated_at": "2026-12-30T08:45:17Z"
     },
     "I_kwDOWlgTcM8AAAABtwHBwQ": {
       "body_sha256": "5b1df7220f19155b331fb78bc5a0afd4b57e72d5d72078141fd2556f144ed2da",
@@ -16296,11 +17503,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwHPww": {
       "body_sha256": "0b5bd93a60fd2beb155c7e0413f56cfea024421024e35aa30eb34cb022e5eb80",
-      "comment_count": 2,
+      "comment_count": 3,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T18:51:54Z"
+      "updated_at": "2026-12-30T08:18:02Z"
     },
     "I_kwDOWlgTcM8AAAABtwHWPg": {
       "body_sha256": "264485f37d53ae39ba9d19319def42e072ffe974db198fce392d65f88e03beb4",
@@ -16432,11 +17639,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwJB7Q": {
       "body_sha256": "9683a5dae6b01c72b60e707026215d2577e48d2ad8106d657be9ddbf3ea3f2df",
-      "comment_count": 6,
+      "comment_count": 7,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:00:23Z"
+      "updated_at": "2026-12-30T09:17:30Z"
     },
     "I_kwDOWlgTcM8AAAABtwJJQA": {
       "body_sha256": "e425bfa65200727bea56fca0da31670cfef4307f52d2f48236bb34f2940a5a77",
@@ -16456,11 +17663,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwJWJw": {
       "body_sha256": "50bd9ed045d0fbc2ca01783ada6472ccdcc8ad35cdbf2a9f6e0053cf9dcfcc6c",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T21:45:16Z"
+      "updated_at": "2026-12-30T08:46:30Z"
     },
     "I_kwDOWlgTcM8AAAABtwJcbA": {
       "body_sha256": "ef8442def868255131bfc58bce4350b8190e0fa279ef37c375f92aca7bcaa43a",
@@ -16488,19 +17695,19 @@
     },
     "I_kwDOWlgTcM8AAAABtwK7Ug": {
       "body_sha256": "e9c81e4344374e0513212e6df33c1e159fe468b8491f3c8a87cc1d3a2d20f719",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:47:13Z"
+      "updated_at": "2026-12-30T08:31:25Z"
     },
     "I_kwDOWlgTcM8AAAABtwKCBQ": {
       "body_sha256": "25d8040cedef89bfc5cf231bc777530ae0757ac05a123a82ca2458d5df7df62b",
-      "comment_count": 4,
+      "comment_count": 5,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T20:46:13Z"
+      "updated_at": "2026-12-30T08:52:37Z"
     },
     "I_kwDOWlgTcM8AAAABtwKJDA": {
       "body_sha256": "b8972bf5b833154d73c467c46916e669867cd590a4f3bba2c4930840bcfc5bd7",
@@ -16768,19 +17975,19 @@
     },
     "I_kwDOWlgTcM8AAAABtwNy9w": {
       "body_sha256": "bf8fd02fb8c02323567d8e22fe6895a1d7e5e208f23d49eddac122f07784096e",
-      "comment_count": 0,
-      "is_minimized": false,
-      "policy_version": "1.2.1",
-      "r06_spam": false,
-      "updated_at": "2026-12-29T17:49:24Z"
-    },
-    "I_kwDOWlgTcM8AAAABtwO-sw": {
-      "body_sha256": "3f018d92b227f9db1f4202dc2584e1190681dae6026fce958e22020585491d51",
       "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T18:30:58Z"
+      "updated_at": "2026-12-30T08:33:57Z"
+    },
+    "I_kwDOWlgTcM8AAAABtwO-sw": {
+      "body_sha256": "3f018d92b227f9db1f4202dc2584e1190681dae6026fce958e22020585491d51",
+      "comment_count": 3,
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:54:54Z"
     },
     "I_kwDOWlgTcM8AAAABtwO3kA": {
       "body_sha256": "3327aa3236f9113e1bd6647404e6468f41742504414ca0fff10a1c97161d9736",
@@ -16792,11 +17999,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwOApw": {
       "body_sha256": "c39405ec81cb5cea7ad3adbd14c0a102732d972a8e5e46770359cf8b341495f4",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:49:34Z"
+      "updated_at": "2026-12-30T08:30:32Z"
     },
     "I_kwDOWlgTcM8AAAABtwOHOA": {
       "body_sha256": "663f0092924831d314a1072b87b96036631abd88a475c64907733f81e05a970a",
@@ -16808,19 +18015,19 @@
     },
     "I_kwDOWlgTcM8AAAABtwOOVg": {
       "body_sha256": "10dab8def7ad7c4e260a2613d993e518f0a2bfcd2bcbc6991b23ff36d4139fbb",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:49:44Z"
+      "updated_at": "2026-12-30T08:32:20Z"
     },
     "I_kwDOWlgTcM8AAAABtwOUhA": {
       "body_sha256": "057d1112af0d1f78b8511b4d5e004f27031407d4253a9169a9e2d90dd9cc89ee",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:49:49Z"
+      "updated_at": "2026-12-30T08:51:30Z"
     },
     "I_kwDOWlgTcM8AAAABtwObNw": {
       "body_sha256": "4b2ccc2a6bf6ab0a011737b548a9a5bab046eb10998fc168d113ba7f5ca1be3a",
@@ -16880,19 +18087,19 @@
     },
     "I_kwDOWlgTcM8AAAABtwPcAQ": {
       "body_sha256": "585b96adfdc264e0294e5fa190014cf16b2cb5f3f57b8bfe8f7660d01dc729ee",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:50:39Z"
+      "updated_at": "2026-12-30T08:50:17Z"
     },
     "I_kwDOWlgTcM8AAAABtwPi1g": {
       "body_sha256": "bfe9e4d05ff763a548eaea1c1cc2f73767435f8c49e11c3df3195a4f6f9afe87",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T17:50:43Z"
+      "updated_at": "2026-12-30T09:00:24Z"
     },
     "I_kwDOWlgTcM8AAAABtwPqOA": {
       "body_sha256": "13d748261fc5d104b5deff76d914950321eef31468b043af77d842f63cc356ef",
@@ -16904,11 +18111,11 @@
     },
     "I_kwDOWlgTcM8AAAABtyM-_g": {
       "body_sha256": "c9ed1749d4afc3d35e0cff766e9a3ea1a02f7960ef6e1d9e1b98207e768cdfe8",
-      "comment_count": 2,
+      "comment_count": 3,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T00:23:43Z"
+      "updated_at": "2026-12-30T09:08:35Z"
     },
     "I_kwDOWlgTcM8AAAABtyM3DA": {
       "body_sha256": "322b2e65f7221498774f780c7cfe5a3324102355a675fabf7592e410b00b4a39",
@@ -16920,11 +18127,11 @@
     },
     "I_kwDOWlgTcM8AAAABtyM7PQ": {
       "body_sha256": "82e7315067d8e29750d09524178d3a9abf531e83e6a324390c87d36776de0402",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T21:01:01Z"
+      "updated_at": "2026-12-30T09:06:16Z"
     },
     "I_kwDOWlgTcM8AAAABtyMUkQ": {
       "body_sha256": "9477fca89f4ca16b6d6462981996eb3cf8250020209f3c9c28a073c675081a26",
@@ -17008,19 +18215,19 @@
     },
     "I_kwDOWlgTcM8AAAABtyNDEw": {
       "body_sha256": "c169fbfd2acff1d1d124e1a2cfe0114f856710cfb4cbf73fc0eab1ce1617a406",
-      "comment_count": 0,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T19:29:20Z"
+      "updated_at": "2026-12-30T09:23:57Z"
     },
     "I_kwDOWlgTcM8AAAABtyNHEg": {
       "body_sha256": "8359c61b0bf747c382f8aa33b669efd690ee829ab93180c06724dfef0b621b0d",
-      "comment_count": 0,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T19:29:23Z"
+      "updated_at": "2026-12-30T09:28:57Z"
     },
     "I_kwDOWlgTcM8AAAABtyNK8Q": {
       "body_sha256": "1e9e009c1a784c2b3e367ce4daa3550bf7938304b87df61e422f8cf8bf09e14a",
@@ -17032,11 +18239,11 @@
     },
     "I_kwDOWlgTcM8AAAABtyNO4w": {
       "body_sha256": "a7e86a87fd7dfd2492262d2970209bc42c745d0fe37a67b994297419dbf4a4b9",
-      "comment_count": 1,
+      "comment_count": 3,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T00:03:03Z"
+      "updated_at": "2026-12-30T09:29:37Z"
     },
     "I_kwDOWlgTcM8AAAABtyNSiA": {
       "body_sha256": "4d4e857418bb3ce74fc7c67d5884db996e3990a35d3b7536b0d74f974a0f8568",
@@ -17088,27 +18295,27 @@
     },
     "I_kwDOWlgTcM8AAAABtyNrkw": {
       "body_sha256": "59ee2c8176e66577e472883889a954276bb1aca18fab82aaac847bf53bcad761",
-      "comment_count": 2,
+      "comment_count": 6,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T00:00:09Z"
+      "updated_at": "2026-12-30T09:35:15Z"
     },
     "I_kwDOWlgTcM8AAAABtyNvSg": {
       "body_sha256": "7b4297724ba94a2403c7a24de3e53e8a9abde96fc2b4d77d05a627a3b02bedcb",
-      "comment_count": 2,
+      "comment_count": 4,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T00:02:22Z"
+      "updated_at": "2026-12-30T09:31:09Z"
     },
     "I_kwDOWlgTcM8AAAABtyNzvw": {
       "body_sha256": "9eaa08f60fd537ea0a4cb2ca0952c5173c25258b4d458fd1749e36df55df52e3",
-      "comment_count": 1,
+      "comment_count": 4,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T20:35:43Z"
+      "updated_at": "2026-12-30T09:28:19Z"
     },
     "I_kwDOWlgTcM8AAAABtyOAyA": {
       "body_sha256": "40c06128ebde19b94412c35c8bb71668edf06c1cc08f2a8cf2ddf0204b20dc39",
@@ -17191,5 +18398,5 @@
       "updated_at": "2026-12-29T19:30:36Z"
     }
   },
-  "updated_utc": "2026-12-30T08:17:12Z"
+  "updated_utc": "2026-12-30T10:07:04Z"
 }
