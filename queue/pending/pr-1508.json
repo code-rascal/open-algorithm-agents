@@ -3,7 +3,7 @@
   "case_id": "K01-3",
   "cost": 21,
   "enqueued_at": "2026-12-30T13:13:12Z",
-  "infra_attempts": 2,
+  "infra_attempts": 3,
   "last_infra_error": "mergeable_state_unknown",
   "owner_handle": "riatzukiza",
   "owner_id": 10676925,
