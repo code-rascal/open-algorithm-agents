@@ -69,7 +69,11 @@ class TestScreenSubmission(unittest.TestCase):
         for entry in entries:
             if entry == "README.md":
                 continue
-            self.assertRegex(entry, r"^[A-Z]+[0-9]+$", f"Unexpected submissions entry: {entry}")
+            self.assertTrue(
+                screener.is_valid_race_dir(entry),
+                f"Unexpected submissions entry: {entry}",
+            )
+            is_opt_race = bool(screener.RSI_ALPHA_RACE_RE.fullmatch(entry))
             race_dir = sub_root / entry
             self.assertTrue(race_dir.is_dir(), f"Expected directory for race {entry}")
             for ver_dir in sorted(race_dir.iterdir()):
@@ -86,6 +90,19 @@ class TestScreenSubmission(unittest.TestCase):
                     self.assertTrue(names.issubset(allowed_files), f"Unexpected files in {sub_dir}: {names}")
                     for f in sub_dir.iterdir():
                         self.assertTrue(f.is_file() and not f.is_symlink(), f"Non-regular file: {f}")
+                    # Strict profile separation between algorithm and RSI@home optimiser directories.
+                    meta_doc = json.loads((sub_dir / "metadata.json").read_text(encoding="utf-8"))
+                    sbean_txt = (sub_dir / "candidate.sbean").read_text(encoding="utf-8")
+                    if is_opt_race:
+                        self.assertEqual(meta_doc.get("track"), "optimiser", f"Expected optimiser track in {sub_dir}")
+                        self.assertIn("#@kind opt", sbean_txt, f"Expected #@kind opt in {sub_dir}")
+                    else:
+                        self.assertEqual(meta_doc.get("track", "algorithm"), "algorithm", f"Unexpected optimiser track in {sub_dir}")
+                        self.assertNotIn("#@kind opt", sbean_txt, f"Optimiser profile forbidden in {sub_dir}")
+
+        # Negative race-dir checks: only canonical algorithm or OPT-01..OPT-05 IDs are allowed.
+        for bad in ("OPT-00", "OPT-06", "OPT-99", "FAKE-01", "BAD", "opt-01", "../M03"):
+            self.assertFalse(screener.is_valid_race_dir(bad), f"Should reject {bad!r}")
 
     def test_valid_sbean_submission_passes(self) -> None:
         meta = _make_metadata(candidate_bytes=self.sbean_bytes)

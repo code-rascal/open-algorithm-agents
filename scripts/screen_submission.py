@@ -63,6 +63,11 @@ RSI_ALPHA_RACE_RE = re.compile(r"^OPT-0[1-5]$")
 OPTIMIZER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
 # Backward-compatible alias.
 OPTIMISER_RACE_RE = OPTIMIZER_RACE_RE
+
+
+def is_valid_race_dir(name: str) -> bool:
+    """Return True iff `name` matches an authorized algorithm or RSI@home Alpha race ID."""
+    return bool(ALGORITHM_RACE_RE.fullmatch(name) or RSI_ALPHA_RACE_RE.fullmatch(name))
 MAX_OPT_SBEAN_BYTES = 16 * 1024
 MAX_OPT_SBEAN_LINES = 256
 VERSION_SEG_RE = re.compile(r"^v([1-9][0-9]{0,3})$")
