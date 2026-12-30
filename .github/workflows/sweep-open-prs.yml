@@ -10,14 +10,19 @@ name: Sweep Stalled Submission PRs
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "5,35 * * * *"
   workflow_dispatch:
     inputs:
       max_dispatches:
         description: "Maximum PRs to re-dispatch in this sweep (1..120)."
         required: false
-        default: "12"
+        default: "15"
         type: string
+      classify_only:
+        description: "Report queue classifications without dispatching verification runs."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -81,9 +86,23 @@ jobs:
           private-key: ${{ secrets.RTZ_PUBLISHER_APP_PRIVATE_KEY }}
           owner: race-to-zero
           repositories: open-algorithm-agents
+          permission-contents: read
           permission-pull-requests: read
           permission-issues: read
           permission-actions: write
+
+      - name: Fetch live competition-data ledger (read-only, zero secrets)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rtz-live"
+          if git ls-remote --heads https://github.com/race-to-zero/race-to-zero-engine.git competition-data | grep -q 'refs/heads/competition-data'; then
+            git init -q "$RUNNER_TEMP/rtz-live-repo"
+            git -C "$RUNNER_TEMP/rtz-live-repo" fetch --depth=1 https://github.com/race-to-zero/race-to-zero-engine.git competition-data
+            if git -C "$RUNNER_TEMP/rtz-live-repo" cat-file -e FETCH_HEAD:events/ledger.jsonl 2>/dev/null; then
+              git -C "$RUNNER_TEMP/rtz-live-repo" show FETCH_HEAD:events/ledger.jsonl > "$RUNNER_TEMP/rtz-live/ledger.jsonl"
+              echo "Fetched live competition-data ledger ($(wc -c < "$RUNNER_TEMP/rtz-live/ledger.jsonl") bytes)."
+            fi
+          fi
 
       - name: Sweep stalled submission PRs and dispatch verify-and-publish.yml
         env:
@@ -91,13 +110,14 @@ jobs:
           GH_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           INPUT_MAX_DISPATCHES: ${{ inputs.max_dispatches }}
+          INPUT_CLASSIFY_ONLY: ${{ inputs.classify_only }}
         run: |
           set -euo pipefail
           if [ "${{ steps.app_check.outputs.has_app }}" != "true" ]; then
             echo "ERROR: RTZ_PUBLISHER_APP_ID/RTZ_PUBLISHER_APP_PRIVATE_KEY required to dispatch verify-and-publish.yml." >&2
             exit 1
           fi
-          MAX_D="${INPUT_MAX_DISPATCHES:-12}"
+          MAX_D="${INPUT_MAX_DISPATCHES:-15}"
           case "$MAX_D" in
             ''|*[!0-9]*) echo "ERROR: invalid max_dispatches=$MAX_D" >&2; exit 1 ;;
           esac
@@ -105,4 +125,18 @@ jobs:
             echo "ERROR: max_dispatches must be in 1..120 (got $MAX_D)" >&2
             exit 1
           fi
-          python3 scripts/sweep_open_prs.py --repo "$GITHUB_REPOSITORY_SLUG" --max-dispatches "$MAX_D" --max-retries 5 --use-screen-runs --trusted-base-screen
+          EXTRA_ARGS=()
+          if [ -f "$RUNNER_TEMP/rtz-live/ledger.jsonl" ]; then
+            EXTRA_ARGS+=(--live-ledger "$RUNNER_TEMP/rtz-live/ledger.jsonl")
+          fi
+          if [ "${INPUT_CLASSIFY_ONLY:-false}" = "true" ]; then
+            EXTRA_ARGS+=(--dry-run)
+          fi
+          python3 scripts/sweep_open_prs.py \
+            --repo "$GITHUB_REPOSITORY_SLUG" \
+            --max-dispatches "$MAX_D" \
+            --max-retries 5 \
+            --queue-branch publish-queue-state \
+            --use-screen-runs \
+            --trusted-base-screen \
+            "${EXTRA_ARGS[@]}"

@@ -23,7 +23,7 @@ class TestAutoModWorkflow(unittest.TestCase):
         )
 
         # Schedule + workflow_dispatch only; ZERO forbidden community/PR triggers.
-        self.assertIn('cron: "7,22,37,52 * * * *"', non_comment)
+        self.assertIn('cron: "12,42 * * * *"', non_comment)
         self.assertIn("workflow_dispatch:", non_comment)
         self.assertIn('default: "shadow"', non_comment)
         for forbidden in (
@@ -102,7 +102,23 @@ class TestAutoModWorkflow(unittest.TestCase):
         )
         self.assertIn("check_registry_sync.py", automod_text)
         self.assertIn("--verified-ledger", automod_text)
-        self.assertIn("group: publish-merge-gate-main", verify_text)
+        self.assertNotIn("group: publish-merge-gate-main", verify_text)
+        self.assertIn("group: publish-sign-enqueue-", verify_text)
+        drain_path = REPO_ROOT / ".github" / "workflows" / "publish-queue-drain.yml"
+        self.assertTrue(drain_path.is_file())
+        drain_text = drain_path.read_text(encoding="utf-8")
+        m_dr = re.search(
+            r"repository:\s*race-to-zero/race-to-zero-engine\s*\n\s*ref:\s*([0-9a-f]{40})",
+            drain_text,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(m_dr, "publish-queue-drain.yml must pin a 40-char engine SHA")
+        self.assertEqual(
+            m_am.group(1),
+            m_dr.group(1),
+            "automod.yml and publish-queue-drain.yml must stay synchronized on the same engine SHA",
+        )
+        self.assertIn("group: publish-queue-drain", drain_text)
 
 
 if __name__ == "__main__":

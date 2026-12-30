@@ -156,17 +156,23 @@ class TestSweepOpenPRs(unittest.TestCase):
         self.assertEqual(reasons[10], "already_running")
         self.assertEqual(reasons[11], "already_rejected_for_head")
 
-    def test_respects_max_retries_cap(self) -> None:
+    def test_respects_max_retries_cap_and_excludes_cancellations(self) -> None:
         def fake_http(method: str, url: str, _token: str, payload=None):
             if method == "GET" and "/pulls?state=open" in url:
-                return 200, [_pr(99, SHA_A)]
+                return 200, [_pr(99, SHA_A), _pr(100, SHA_B)]
             if method == "GET" and f"/workflows/{sweep.VERIFY_WORKFLOW_FILE}/runs" in url:
                 return 200, {
                     "workflow_runs": [
-                        # workflow_dispatch runs carry main's SHA in head_sha and the PR SHA in display_title via run-name:
-                        {"head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "failure"},
-                        {"head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "cancelled"},
-                        {"head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "failure"},
+                        # PR #99: 3 genuine scientific failures -> hits max_retries=3
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "failure"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "failure"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #99 ({SHA_A})", "status": "completed", "conclusion": "failure"},
+                        # PR #100: 5 infrastructure cancellations -> scientific retry budget MUST stay 0/3!
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #100 ({SHA_B})", "status": "completed", "conclusion": "cancelled"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #100 ({SHA_B})", "status": "completed", "conclusion": "cancelled"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #100 ({SHA_B})", "status": "completed", "conclusion": "cancelled"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #100 ({SHA_B})", "status": "completed", "conclusion": "cancelled"},
+                        {"event": "workflow_dispatch", "head_sha": SHA_B, "display_title": f"Verify PR #100 ({SHA_B})", "status": "completed", "conclusion": "cancelled"},
                     ]
                 }
             if "/files?" in url:
@@ -175,11 +181,18 @@ class TestSweepOpenPRs(unittest.TestCase):
                 return 200, {"check_runs": [_check("success")]}
             if "/comments?" in url:
                 return 200, []
-            raise AssertionError(f"Must NOT dispatch past max retries: {method} {url}")
+            if method == "POST" and url.endswith("/dispatches"):
+                return 204, None
+            raise AssertionError(f"Unexpected call: {method} {url}")
 
         res = sweep.sweep_open_prs(token="tok-secret", max_retries=3, http_fn=fake_http)
-        self.assertEqual(res["dispatched"], [])
-        self.assertEqual(res["decisions"][0]["reason"], "max_retries_reached")
+        self.assertEqual(res["dispatched"], [100])
+        by_pr = {d["pr_number"]: d for d in res["decisions"]}
+        self.assertEqual(by_pr[99]["reason"], "max_retries_reached")
+        self.assertEqual(by_pr[99]["scientific_attempts"], 3)
+        self.assertEqual(by_pr[100]["scientific_attempts"], 0)
+        self.assertEqual(by_pr[100]["cancelled_attempts"], 5)
+        self.assertEqual(res["cancelled_runs_excluded"], 5)
         self.assertEqual(len(res["warnings"]), 1)
 
     def test_re_dispatches_after_verifier_upgrade_and_skips_current_verifier_rejection(self) -> None:
@@ -406,8 +419,9 @@ class TestSweepOpenPRs(unittest.TestCase):
         wf = (REPO_ROOT / ".github" / "workflows" / "sweep-open-prs.yml").read_text(encoding="utf-8")
         active = "\n".join(ln for ln in wf.splitlines() if not ln.lstrip().startswith("#"))
         self.assertIn("schedule:", active)
-        self.assertIn('cron: "*/15 * * * *"', active)
+        self.assertIn('cron: "5,35 * * * *"', active)
         self.assertIn("--use-screen-runs", active)
+        self.assertIn("--queue-branch publish-queue-state", active)
         # Live race-to-zero-publisher App lacks checks:read; never request it or token minting HTTP 422s.
         self.assertNotIn("permission-checks:", active)
         self.assertNotIn("pull_request_target", active)

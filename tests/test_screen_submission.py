@@ -387,7 +387,14 @@ class TestScreenSubmission(unittest.TestCase):
         wf_files = sorted(wf_dir.glob("*.yml"))
         self.assertEqual(
             [p.name for p in wf_files],
-            ["automod.yml", "ci.yml", "screen-submission.yml", "sweep-open-prs.yml", "verify-and-publish.yml"],
+            [
+                "automod.yml",
+                "ci.yml",
+                "publish-queue-drain.yml",
+                "screen-submission.yml",
+                "sweep-open-prs.yml",
+                "verify-and-publish.yml",
+            ],
         )
         import re
 
@@ -416,13 +423,27 @@ class TestScreenSubmission(unittest.TestCase):
         self.assertNotIn("RTZ_PUBLISHER_APP_PRIVATE_KEY", job1)
         self.assertIn("RTZ_VERIFIER_ED25519_PRIVATE_KEY_PEM", job2)
         self.assertIn("issues: write", job2)
-        self.assertIn("publish-merge-gate-main", job2)
+        # Job 2 must NOT serialize behind a lossy global concurrency group; it uses per-PR signing/enqueuing.
+        self.assertNotIn("publish-merge-gate-main", job2)
+        self.assertIn("publish-sign-enqueue-", job2)
         self.assertIn("cancel-in-progress: false", job2)
-        self.assertIn("GH_REVIEW_MERGE_TOKEN", job2)
+        self.assertIn("publish_queue.py enqueue", job2)
+        self.assertIn("publish-queue-state", job2)
         self.assertIn("competition-data", job1)
         self.assertIn("competition-data", job2)
         self.assertIn("actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e", job2)
-        self.assertIn("submissions-main/scripts/pr_publish_gate.py", job2)
+        # Serial single-consumer drainer workflow checks.
+        drain_wf = (wf_dir / "publish-queue-drain.yml").read_text(encoding="utf-8")
+        drain_active = "\n".join(ln for ln in drain_wf.splitlines() if not ln.lstrip().startswith("#"))
+        self.assertIn("group: publish-queue-drain", drain_active)
+        self.assertIn("cancel-in-progress: false", drain_active)
+        self.assertIn("1515721584", drain_active)
+        self.assertIn("1515109377", drain_active)
+        self.assertIn("publish_queue.py drain", drain_active)
+        self.assertNotIn("pull_request_target", drain_active)
+        self.assertNotIn("issue_comment", drain_active)
+        self.assertNotIn("discussion_comment", drain_active)
+        self.assertNotIn("--admin", drain_active)
         # H-08: workflow_run must NOT filter by branches (filters head_branch, breaking PRs).
         wr_section = vp_active.split("workflow_dispatch:", 1)[0]
         self.assertIn("workflow_run:", wr_section)

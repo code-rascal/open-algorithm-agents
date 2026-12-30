@@ -9,13 +9,14 @@
 #   - Job 1 (`verify-submission`): ZERO secrets, fetches bounded screened bytes
 #     via REST API, runs Lean 4.14.0 replay in an rlimit subprocess, Sigstore-attests
 #     `verification-result.json`, and uploads the artifact.
-#   - Job 2 (`publish-verified-result`): verifies Job 1's Sigstore attestation,
-#     restores/builds pinned OpenSSL 3.5.10 (SHA-256 verified), signs an `rtz-verification-receipt-v1`
-#     with `hybrid-ed25519-ml-dsa-65` (Ed25519 + NIST FIPS 204 ML-DSA-65), checks
-#     it against `verifier/transparency/keyring.json`, posts a factual PR comment,
-#     merges ONLY verified strict improvements pinned to `expected_head_sha`, and
-#     dispatches `race-to-zero-engine/publish-competition-data.yml` when
-#     `secrets.RTZ_DATA_LANE_DISPATCH_TOKEN` is configured.
+#   - Job 2 (`publish-verified-result`): parallel per-PR concurrency (NO global
+#     `publish-merge-gate-main` eviction!). Verifies Job 1's Sigstore attestation,
+#     restores/builds pinned OpenSSL 3.5.10 (SHA-256 verified), signs an
+#     `rtz-verification-receipt-v1` with `hybrid-ed25519-ml-dsa-65` (Ed25519 +
+#     NIST FIPS 204 ML-DSA-65), checks it against `verifier/transparency/keyring.json`,
+#     posts rejection comments immediately if non-accepted/non-improving, or durably
+#     enqueues verified strict improvements onto the `publish-queue-state` orphan
+#     branch and dispatches the serial single-consumer `publish-queue-drain.yml`.
 
 name: Verify and Publish Submission (Gated)
 
@@ -307,7 +308,7 @@ jobs:
           if-no-files-found: error
 
   publish-verified-result:
-    name: Sign hybrid PQ receipt, comment, merge winner, and dispatch data lane
+    name: Sign hybrid PQ receipt and enqueue verified winner durably
     needs:
       - verify-submission
     if: >-
@@ -317,7 +318,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: publish-merge-gate-main
+      group: publish-sign-enqueue-${{ needs.verify-submission.outputs.pr_number || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -467,7 +468,7 @@ jobs:
             echo "has_app=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Mint Token 1 (dedicated App reviewer/merge token scoped to open-algorithm-agents)
+      - name: Mint Token 1 (dedicated App token scoped to open-algorithm-agents)
         id: reviewer_token
         if: steps.app_check.outputs.has_app == 'true'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -479,35 +480,80 @@ jobs:
           permission-pull-requests: write
           permission-contents: write
           permission-issues: write
-
-      - name: Mint Token 2 (dedicated App dispatch token scoped to race-to-zero-engine)
-        id: app_token
-        if: steps.app_check.outputs.has_app == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ secrets.RTZ_PUBLISHER_APP_ID }}
-          private-key: ${{ secrets.RTZ_PUBLISHER_APP_PRIVATE_KEY }}
-          owner: race-to-zero
-          repositories: race-to-zero-engine
           permission-actions: write
 
-      - name: Run fail-closed approval, merge, Research Issue update, and data-lane dispatch gate
+      - name: Reject non-winning submissions immediately or enqueue verified winner durably
         env:
           GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
-          GH_REVIEW_MERGE_TOKEN: ${{ steps.reviewer_token.outputs.token }}
+          GH_QUEUE_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_DRAIN_DISPATCH_TOKEN: ${{ steps.reviewer_token.outputs.token }}
           GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
           PR_NUMBER: ${{ needs.verify-submission.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ needs.verify-submission.outputs.expected_head_sha }}
-          RTZ_APP_DISPATCH_TOKEN: ${{ steps.app_token.outputs.token }}
-          RTZ_DATA_LANE_DISPATCH_TOKEN: ${{ secrets.RTZ_DATA_LANE_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
-          python3 submissions-main/scripts/pr_publish_gate.py \
-            --repo "$GITHUB_REPOSITORY_SLUG" \
-            --pr-number "$PR_NUMBER" \
-            --expected-head-sha "$EXPECTED_HEAD_SHA" \
-            --verifier-root verifier \
-            --verification-result verification-result.json \
-            --signed-receipt signed-receipt.json \
-            --keyring verifier/transparency/keyring.json \
-            --report-out publish-gate-report.json
+          DECISION="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          res = json.loads(Path("verification-result.json").read_text(encoding="utf-8"))
+          accepted = res.get("accepted") is True
+          strict_imp = res.get("strict_improvement") is True
+          if accepted and strict_imp:
+              print("enqueue")
+          elif not accepted:
+              print("reject_invalid")
+          else:
+              print("reject_non_improving")
+          PY
+          )"
+          echo "Job 2 decision for PR #${PR_NUMBER}: ${DECISION}"
+          if [ "$DECISION" = "enqueue" ]; then
+            python3 submissions-main/scripts/publish_queue.py enqueue \
+              --repo "$GITHUB_REPOSITORY_SLUG" \
+              --branch publish-queue-state \
+              --pr-number "$PR_NUMBER" \
+              --expected-head-sha "$EXPECTED_HEAD_SHA" \
+              --verification-result verification-result.json \
+              --signed-receipt signed-receipt.json \
+              --dispatch-drain
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, "submissions-main/scripts")
+          import pr_publish_gate as gate
+          import run_pr_verification as rpv
+
+          res = rpv.parse_strict_json_bytes(Path("verification-result.json").read_bytes(), label="verification-result.json")
+          signed = rpv.parse_strict_json_bytes(Path("signed-receipt.json").read_bytes(), label="signed-receipt.json")
+          verifier_root = Path("verifier")
+          issue_num = res.get("research_issue_number")
+          if not isinstance(issue_num, int) or isinstance(issue_num, bool) or issue_num < 1:
+              issue_num = rpv.lookup_research_issue_number(
+                  verifier_root,
+                  str(res.get("race_id") or "") or None,
+                  int(res.get("spec_version") or 0),
+                  str(res.get("case_id") or "") or None,
+              )
+          report = {
+              "live_incumbent_cost": res.get("incumbent_cost"),
+              "live_incumbent_source": res.get("incumbent_source"),
+              "rejection_reasons": ["accepted=false"] if res.get("accepted") is not True else ["strict_improvement=false"],
+          }
+          body = gate._format_verification_comment(
+              res=res,
+              signed=signed,
+              report=report,
+              issue_num=issue_num,
+              status_note="not enqueued (verification or strict improvement check not met)",
+          )
+          subprocess.run(
+              ["gh", "pr", "comment", os.environ["PR_NUMBER"], "--repo", os.environ["GITHUB_REPOSITORY_SLUG"], "--body", body],
+              check=True,
+              env={**os.environ, "GH_TOKEN": os.environ["GH_TOKEN"]},
+          )
+          PY
+          if [ "$DECISION" = "reject_invalid" ]; then
+            exit 1
+          fi
