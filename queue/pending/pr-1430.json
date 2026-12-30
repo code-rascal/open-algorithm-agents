@@ -3,7 +3,7 @@
   "case_id": "ML005-1",
   "cost": 69,
   "enqueued_at": "2026-12-30T10:11:39Z",
-  "infra_attempts": 1,
+  "infra_attempts": 2,
   "last_infra_error": "mergeable_state_unknown",
   "owner_handle": "riatzukiza",
   "owner_id": 10676925,
