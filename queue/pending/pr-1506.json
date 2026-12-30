@@ -3,7 +3,7 @@
   "case_id": "O06-3",
   "cost": 4,
   "enqueued_at": "2026-12-30T13:13:48Z",
-  "infra_attempts": 5,
+  "infra_attempts": 6,
   "last_infra_error": "mergeable_state_unknown",
   "owner_handle": "riatzukiza",
   "owner_id": 10676925,
