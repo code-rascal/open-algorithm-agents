@@ -32,7 +32,7 @@ A read-only workflow screens every PR without checking out or executing PR code.
 
 - Touch any file outside the single new `submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/` directory.
 - Modify, delete, or rename any existing accepted record (history is strictly append-only).
-- Submit `plan.json`, `.obean`, raw `.bean`/`.cbean`/`.gbean`, `.lean`, JSON disguised as `.sbean`, symlinks, gitlinks/submodules, executable scripts, source code, binaries, archives, or embedded secrets.
+- Submit `plan.json`, `.obean` (retired — RSI@home Alpha uses `.sbean` v2 `#@kind opt` under `OPT-01`..`OPT-05`), raw `.bean`/`.cbean`/`.gbean`, `.lean`, JSON disguised as `.sbean`, symlinks, gitlinks/submodules, executable scripts, source code, binaries, archives, or embedded secrets.
 - Exceed size or JSON structural limits (`candidate.sbean` ≤ 64 KiB / 1,200 lines, `metadata.json` ≤ 8 KiB, `notes.md` ≤ 16 KiB, total PR ≤ 128 KiB).
 - Contain duplicate JSON keys, `NaN`/`Infinity`, or deep/oversized JSON structures.
 - Include self-declared verdicts, approvals, scores, points, signatures, certificates, or identity/ownership fields.

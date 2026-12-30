@@ -390,6 +390,7 @@ class TestScreenSubmission(unittest.TestCase):
             [
                 "automod.yml",
                 "ci.yml",
+                "evaluate-optimiser.yml",
                 "publish-queue-drain.yml",
                 "screen-submission.yml",
                 "sweep-open-prs.yml",
@@ -1753,6 +1754,63 @@ class TestScreenSubmission(unittest.TestCase):
                 self.assertNotIn("CL01", active, wf.name)
                 self.assertNotIn("A05", active, wf.name)
                 self.assertNotIn("M03", active, wf.name)
+
+    def test_rsi_alpha_opt_profile_separation_and_screening(self) -> None:
+        valid_opt = (
+            "#@sbean version=2\n"
+            "#@kind opt\n"
+            "#@race OPT-01\n"
+            "#@spec_version 1\n"
+            "#@parent none\n"
+            "opt alpha_demo_v1 {\n"
+            "  capabilities eval_objective;\n"
+            "  population_size 1;\n"
+            "}\n"
+        ).encode("utf-8")
+        opt_meta = _make_metadata(
+            race_id="OPT-01",
+            spec_version=1,
+            submission_id="sub-opt-001",
+            candidate_bytes=valid_opt,
+            track="optimiser",
+            candidate_file="candidate.sbean",
+        )
+        res_ok = screener.screen_pr_files([
+            screener.PRFileEntry("submissions/OPT-01/v1/sub-opt-001/candidate.sbean", content_bytes=valid_opt),
+            screener.PRFileEntry("submissions/OPT-01/v1/sub-opt-001/metadata.json", content_bytes=_json_bytes(opt_meta)),
+        ])
+        self.assertTrue(res_ok.ok, res_ok.errors)
+        self.assertEqual(res_ok.track, "optimiser")
+        self.assertEqual(res_ok.sbean_kind, "opt")
+
+        # Cross-profile attack 1: #@kind opt under algorithm race O02.
+        alg_opt = valid_opt.replace(b"#@race OPT-01", b"#@race O02")
+        bad_meta1 = _make_metadata(
+            race_id="O02", spec_version=1, submission_id="sub-opt-bad1", candidate_bytes=alg_opt
+        )
+        self.assertFalse(
+            screener.screen_pr_files([
+                screener.PRFileEntry("submissions/O02/v1/sub-opt-bad1/candidate.sbean", content_bytes=alg_opt),
+                screener.PRFileEntry("submissions/O02/v1/sub-opt-bad1/metadata.json", content_bytes=_json_bytes(bad_meta1)),
+            ]).ok
+        )
+
+        # Cross-profile attack 2: #@kind alg under OPT-01 with track='optimiser'.
+        bad_alg = b"#@sbean version=2\n#@kind alg\n#@race OPT-01\n#@spec_version 1\n#@parent none\nalg x {\n  perm p[2] = [0, 1];\n}\n"
+        bad_meta2 = _make_metadata(
+            race_id="OPT-01",
+            spec_version=1,
+            submission_id="sub-opt-bad2",
+            candidate_bytes=bad_alg,
+            track="optimiser",
+            candidate_file="candidate.sbean",
+        )
+        self.assertFalse(
+            screener.screen_pr_files([
+                screener.PRFileEntry("submissions/OPT-01/v1/sub-opt-bad2/candidate.sbean", content_bytes=bad_alg),
+                screener.PRFileEntry("submissions/OPT-01/v1/sub-opt-bad2/metadata.json", content_bytes=_json_bytes(bad_meta2)),
+            ]).ok
+        )
 
 
 if __name__ == "__main__":

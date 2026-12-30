@@ -59,9 +59,12 @@ MAX_STRING_LENGTH = 2048
 MAX_INT_ABS = 10**18
 
 ALGORITHM_RACE_RE = re.compile(r"^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3})$")
+RSI_ALPHA_RACE_RE = re.compile(r"^OPT-0[1-5]$")
 OPTIMIZER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
 # Backward-compatible alias.
 OPTIMISER_RACE_RE = OPTIMIZER_RACE_RE
+MAX_OPT_SBEAN_BYTES = 16 * 1024
+MAX_OPT_SBEAN_LINES = 256
 VERSION_SEG_RE = re.compile(r"^v([1-9][0-9]{0,3})$")
 SUBMISSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -251,7 +254,7 @@ _COMM_COMP_EXEC_LINE_RE = re.compile(
 _SBEAN_KIND_HEADER_RE = re.compile(r"^#@kind\s+([A-Za-z0-9_-]{1,32})$")
 _SBEAN_CASE_HEADER_RE = re.compile(r"^#@case\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})$")
 _ALLOWED_SBEAN_KINDS_V1: frozenset[str] = frozenset({"bean", "cbean"})
-_ALLOWED_SBEAN_KINDS_V2: frozenset[str] = frozenset({"alg", "bound", "bean", "cbean"})
+_ALLOWED_SBEAN_KINDS_V2: frozenset[str] = frozenset({"alg", "bound", "bean", "cbean", "opt"})
 _CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 _SECRET_LEAK_RE = re.compile(
@@ -466,16 +469,20 @@ def _validate_metadata(
         )
 
     track = meta.get("track")
-    if track != "algorithm":
+    if track not in ("algorithm", "optimiser"):
         errors.append(
-            f"metadata.json: public submissions accept track='algorithm' with candidate.sbean only, got {track!r}."
+            f"metadata.json: track must be 'algorithm' or 'optimiser' with candidate.sbean, got {track!r}."
         )
 
     race_id = meta.get("race_id")
     if race_id != path_race:
         errors.append(f"metadata.json: race_id {race_id!r} does not match path race {path_race!r}.")
-    if not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id):
-        errors.append(f"metadata.json: race_id must match ^(?:[A-Z][0-9]{{2}}|(?:CL|AD|SP)[0-9]{{2}}|ML[0-9]{{3}})$, got {race_id!r}.")
+    if track == "optimiser":
+        if not isinstance(race_id, str) or not RSI_ALPHA_RACE_RE.fullmatch(race_id):
+            errors.append(f"metadata.json: optimiser track requires race_id matching ^OPT-0[1-5]$, got {race_id!r}.")
+    else:
+        if not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id):
+            errors.append(f"metadata.json: race_id must match ^(?:[A-Z][0-9]{{2}}|(?:CL|AD|SP)[0-9]{{2}}|ML[0-9]{{3}})$, got {race_id!r}.")
 
     meta_case_id = meta.get("case_id")
     if meta_case_id is not None and (not isinstance(meta_case_id, str) or not _CASE_ID_RE.fullmatch(meta_case_id)):
@@ -662,6 +669,24 @@ def _validate_candidate_payload(
     elif first_body_line[0] in ("{", "["):
         errors.append("candidate.sbean: raw JSON disguised as .sbean is strictly rejected.")
 
+    # Enforce strict cross-profile capability separation between algorithm and optimiser tracks.
+    if track == "optimiser":
+        if sbean_version != 2 or sbean_kind != "opt":
+            errors.append(
+                f"candidate.sbean: optimiser track requires '#@sbean version=2' and '#@kind opt' (got version={sbean_version}, kind={sbean_kind!r})."
+            )
+        if case_id is not None:
+            errors.append("candidate.sbean: '#@case' directive is not permitted for '#@kind opt'.")
+        if len(raw) > MAX_OPT_SBEAN_BYTES:
+            errors.append(f"candidate.sbean: optimiser profile size {len(raw)} exceeds limit {MAX_OPT_SBEAN_BYTES} bytes.")
+        if len(lines) > MAX_OPT_SBEAN_LINES:
+            errors.append(f"candidate.sbean: optimiser profile line count {len(lines)} exceeds limit {MAX_OPT_SBEAN_LINES}.")
+    else:
+        if sbean_kind == "opt":
+            errors.append(
+                "candidate.sbean: '#@kind opt' is forbidden on algorithm track (submit under OPT-01..OPT-05 with track='optimiser')."
+            )
+
     scan_text = text
     if sbean_version == 2 and sbean_kind == "alg" and _COMM_COMP_DECL_RE.search(text):
         # Narrowly exclude declarative `comm_comp_schedule` `exec(rank: ..., task: ..., start: ..., dur: ...);`
@@ -748,8 +773,8 @@ def screen_pr_files(
 
         _, race_seg, ver_seg, sub_id_seg, fname = parts
 
-        if not ALGORITHM_RACE_RE.fullmatch(race_seg):
-            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^(?:[A-Z][0-9]{{2}}|(?:CL|AD|SP)[0-9]{{2}}|ML[0-9]{{3}})$).")
+        if not (ALGORITHM_RACE_RE.fullmatch(race_seg) or RSI_ALPHA_RACE_RE.fullmatch(race_seg)):
+            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected algorithm race ID or OPT-01..OPT-05).")
         if not VERSION_SEG_RE.fullmatch(ver_seg):
             errors.append(f"{norm_path}: invalid version segment {ver_seg!r} (expected v<integer>).")
         if not SUBMISSION_ID_RE.fullmatch(sub_id_seg):
@@ -801,7 +826,7 @@ def screen_pr_files(
     ver_match = VERSION_SEG_RE.fullmatch(path_ver_seg)
     path_spec_ver = int(ver_match.group(1)) if ver_match else -1
 
-    is_optimizer_race = bool(OPTIMIZER_RACE_RE.fullmatch(path_race))
+    is_optimizer_race = bool(RSI_ALPHA_RACE_RE.fullmatch(path_race)) or bool(OPTIMIZER_RACE_RE.fullmatch(path_race))
 
     if "metadata.json" not in files_by_name:
         errors.append("Missing required metadata.json.")
@@ -876,7 +901,7 @@ def screen_pr_files(
         sbean_version=sbean_version,
         sbean_kind=sbean_kind,
         submission_id=path_sub_id,
-        track=track if track == "algorithm" else None,
+        track=track if track in ("algorithm", "optimiser") else None,
         candidate_file=cand_name,
         candidate_sha256=cand_sha,
         metadata=parsed_meta,

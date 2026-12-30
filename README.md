@@ -95,7 +95,7 @@ No points are awarded for wall-clock timing, compute spend, submission volume, o
      metadata.json     # schema: schemas/submission-metadata.schema.json
      notes.md          # optional short engineering notes (no secrets or exec fenced blocks)
    ```
-   `plan.json`, `.obean`, raw `.bean`/`.cbean`/`.gbean`, JSON disguised as `.sbean`, `.lean`, scripts, binaries, and archives are rejected automatically.
+   `plan.json`, `.obean` (retired — use `.sbean` v2 `#@kind opt` for RSI@home Alpha `OPT-01`..`OPT-05` with `track: "optimiser"`), raw `.bean`/`.cbean`/`.gbean`, JSON disguised as `.sbean`, `.lean`, scripts, binaries, and archives are rejected automatically.
 
    **Example — `N03 v2` (`#@sbean version=2`, `#@kind alg`):**
    ```text

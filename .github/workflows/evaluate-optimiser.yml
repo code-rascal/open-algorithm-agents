@@ -1,0 +1,235 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Dedicated isolated evaluator for RSI@home Alpha `.sbean` v2 (`#@kind opt`) PRs.
+#
+# Security model:
+#   - Gated strictly behind `vars.RTZ_RSI_ALPHA_ENABLED == 'true'`.
+#   - NEVER checks out untrusted PR code in either job!
+#   - Job 1 (`evaluate-optimiser`): ZERO secrets, fetches bounded screened bytes
+#     via REST API, runs deterministic CPU-only evaluation on freshly salted
+#     confirmation instances (`pr_head_sha:run_nonce`), emits
+#     `dimension: "optimiser_benchmark"` (`proof_verified: false`,
+#     `eligible_for_algorithm_record: false`), and Sigstore-attests the result.
+#   - Job 2 (`report-optimiser-result`): verifies Sigstore attestation bound
+#     strictly to this workflow and posts a sanitized empirical summary comment.
+#     NEVER auto-merges into algorithm ledger and NEVER promotes optimisers to
+#     production (`autonomous_production_promotion_allowed: false`).
+
+name: Evaluate RSI@home Optimiser Submission (Gated)
+
+on:
+  workflow_run:
+    workflows:
+      - Screen Submission PR
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Positive numeric Pull Request number targeting OPT-01..OPT-05."
+        required: true
+        type: string
+      expected_head_sha:
+        description: "Exact 40-char lowercase hex PR head SHA."
+        required: true
+        type: string
+      verifier_ref:
+        description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine."
+        required: true
+        default: "1a049606810fd1797e61cdea29d1263f08e7d0fa"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluate-opt-${{ inputs.pr_number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  evaluate-optimiser:
+    name: Isolated RSI@home CPU evaluation (zero secrets, no PR checkout)
+    if: >-
+      vars.RTZ_RSI_ALPHA_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+      attestations: write
+    outputs:
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      expected_head_sha: ${{ steps.resolve.outputs.expected_head_sha }}
+      is_opt_pr: ${{ steps.resolve.outputs.is_opt_pr }}
+    steps:
+      - name: Verify immutable repository IDs (flagship 1515721584, engine 1515109377)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          if os.environ.get("GITHUB_REPOSITORY_ID", "").strip() != "1515721584":
+              raise SystemExit("ERROR: unexpected flagship repository_id")
+          req = urllib.request.Request(
+              "https://api.github.com/repos/race-to-zero/race-to-zero-engine",
+              headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"},
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              meta = json.loads(resp.read().decode("utf-8"))
+          if meta.get("id") != 1515109377:
+              raise SystemExit("ERROR: unexpected engine repository_id")
+          PY
+
+      - name: Checkout trusted flagship main branch only (NEVER PR code)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          path: submissions-main
+          persist-credentials: false
+
+      - name: Checkout pinned race-to-zero-engine
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: race-to-zero/race-to-zero-engine
+          ref: ${{ inputs.verifier_ref || '1a049606810fd1797e61cdea29d1263f08e7d0fa' }}
+          path: verifier
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Screen PR and skip non-optimiser submissions
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.workflow_run.pull_requests[0].number }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha || github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR_NUMBER:-}" ]; then
+            echo "is_opt_pr=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 submissions-main/scripts/screen_submission.py --mode pr-api > "$RUNNER_TEMP/screen-report.json"
+          TRACK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("track") or "")' "$RUNNER_TEMP/screen-report.json")"
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "expected_head_sha=$EXPECTED_HEAD_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$TRACK" != "optimiser" ]; then
+            echo "is_opt_pr=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping non-optimiser PR #$PR_NUMBER (track=$TRACK)."
+            exit 0
+          fi
+          echo "is_opt_pr=true" >> "$GITHUB_OUTPUT"
+          python3 submissions-main/scripts/run_pr_verification.py download-pr \
+            --repo "$GITHUB_REPOSITORY" \
+            --head-sha "$EXPECTED_HEAD_SHA" \
+            --screen-report "$RUNNER_TEMP/screen-report.json" \
+            --out-dir "$RUNNER_TEMP/candidate"
+
+      - name: Evaluate .sbean v2 (#@kind opt) on freshly salted confirmation suite
+        if: steps.resolve.outputs.is_opt_pr == 'true'
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ steps.resolve.outputs.expected_head_sha }}
+          VERIFIER_COMMIT_SHA: ${{ inputs.verifier_ref || '1a049606810fd1797e61cdea29d1263f08e7d0fa' }}
+          RUN_NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          python3 submissions-main/scripts/evaluate_optimiser_pr.py \
+            --verifier-root verifier \
+            --screen-report "$RUNNER_TEMP/screen-report.json" \
+            --candidate-dir "$RUNNER_TEMP/candidate" \
+            --pr-number "$PR_NUMBER" \
+            --pr-head-sha "$EXPECTED_HEAD_SHA" \
+            --verifier-commit-sha "$VERIFIER_COMMIT_SHA" \
+            --run-nonce "$RUN_NONCE" \
+            --out optimiser-eval-result.json
+
+      - name: Attest optimiser-eval-result.json with Sigstore
+        if: steps.resolve.outputs.is_opt_pr == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: optimiser-eval-result.json
+
+      - name: Upload optimiser evaluation result artifact
+        if: steps.resolve.outputs.is_opt_pr == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: optimiser-eval-result
+          path: optimiser-eval-result.json
+          if-no-files-found: error
+
+  report-optimiser-result:
+    name: Post empirical RSI@home evaluation summary (no auto-merge)
+    needs:
+      - evaluate-optimiser
+    if: >-
+      vars.RTZ_RSI_ALPHA_ENABLED == 'true' &&
+      needs.evaluate-optimiser.result == 'success' &&
+      needs.evaluate-optimiser.outputs.is_opt_pr == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      attestations: read
+    steps:
+      - name: Download optimiser evaluation result artifact
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: optimiser-eval-result
+          path: .
+
+      - name: Verify Sigstore attestation binding optimiser-eval-result.json to this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh attestation verify optimiser-eval-result.json \
+            --repo "$GITHUB_REPOSITORY_SLUG" \
+            --signer-workflow "${GITHUB_REPOSITORY_SLUG}/.github/workflows/evaluate-optimiser.yml"
+
+      - name: Post sanitized empirical summary comment (research archive review required)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.evaluate-optimiser.outputs.pr_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          rec = json.loads(Path("optimiser-eval-result.json").read_text(encoding="utf-8"))
+          ec = rec.get("eval_count_track") or {}
+          wc = rec.get("wall_clock_track") or {}
+          body = "\n".join([
+              "### RSI@home Alpha Empirical Evaluation Summary",
+              "",
+              f"- Race: `{rec.get('race_id')} v{rec.get('spec_version')}` (`dimension: optimiser_benchmark`)",
+              f"- PR head SHA: `{rec.get('pr_head_sha')}`",
+              f"- Verifier commit: `{rec.get('verifier_commit_sha')}`",
+              f"- Accepted (structural + benchmark): `{rec.get('accepted')}`",
+              f"- Proof verified (Lean algorithm record): `false` (empirical only)",
+              f"- Autonomous production promotion: `false` (disabled by policy)",
+              f"- Eval-count track: mean NAUC `{ec.get('mean_nauc')}`, median `{ec.get('median_nauc')}`, worst family `{ec.get('worst_family_nauc')}`, inner evals `{ec.get('total_inner_evals_used', 0)}`",
+              f"- Wall-clock track: total `{wc.get('total_wall_seconds')}s`, NAUC/s `{wc.get('nauc_per_second')}`, optimiser overhead `{wc.get('mean_optimiser_overhead_s')}s`",
+              f"- Suite digest: `{rec.get('suite_digest')}`",
+              f"- Confirmation salt SHA-256: `{rec.get('confirmation_salt_sha256')}`",
+              f"- Receipt SHA-256: `{rec.get('receipt_sha256')}`",
+              "",
+              "Empirical optimiser results stay strictly separate from Level 1 Lean records and require steward review before research-archive acceptance.",
+          ])
+          subprocess.run(
+              ["gh", "pr", "comment", os.environ["PR_NUMBER"], "--repo", os.environ["GITHUB_REPOSITORY_SLUG"], "--body", body],
+              check=True,
+          )
+          PY

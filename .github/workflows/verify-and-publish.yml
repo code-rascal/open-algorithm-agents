@@ -41,7 +41,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "636b3be6d619ff017d3746f0fde16085d372b071"
+        default: "1a049606810fd1797e61cdea29d1263f08e7d0fa"
         type: string
 
 permissions:
@@ -190,7 +190,7 @@ jobs:
                       )
                   )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "636b3be6d619ff017d3746f0fde16085d372b071"
+              vref = "1a049606810fd1797e61cdea29d1263f08e7d0fa"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
@@ -229,6 +229,12 @@ jobs:
           if ! python3 submissions-main/scripts/screen_submission.py --mode pr-api > "$RUNNER_TEMP/screen-report.json"; then
             cat "$RUNNER_TEMP/screen-report.json" >&2
             exit 1
+          fi
+          TRACK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("track") or "")' "$RUNNER_TEMP/screen-report.json")"
+          if [ "$TRACK" = "optimiser" ]; then
+            echo "Skipping algorithm Lean pipeline for RSI@home optimiser track PR #${PR_NUMBER} (handled strictly by evaluate-optimiser.yml)."
+            echo "pr_is_open=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           python3 submissions-main/scripts/run_pr_verification.py download-pr \
             --repo "$GITHUB_REPOSITORY" \

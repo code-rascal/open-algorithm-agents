@@ -108,6 +108,8 @@ def _is_submissions_only_files(files: Sequence[Mapping[str, Any]]) -> tuple[bool
             return False, f"rename_disallowed:{prev}->{filename}"
         if not filename.startswith("submissions/") or ".." in filename.split("/"):
             return False, f"non_submission_path:{filename}"
+        if filename.startswith("submissions/OPT-"):
+            return False, f"optimiser_track_separate_lane:{filename}"
     return True, "ok"
 
 

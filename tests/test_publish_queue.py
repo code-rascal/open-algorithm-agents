@@ -409,6 +409,92 @@ class TestSyntheticBurstRegression(unittest.TestCase):
             self.assertEqual(sw["by_state"]["verified"], 1)
             self.assertEqual(sw["by_contributor"]["riatzukiza"]["in_progress"], 1)
 
+    def test_mergeable_state_unknown_retries_and_merges_when_computed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            qdir = td / "queue_repo"
+            vroot = _make_verifier_root(td)
+            t = _make_ticket(
+                pr_number=77,
+                race_id="O02",
+                case_id="O02-1",
+                cost=30,
+                sbean_sha="7" * 64,
+                owner_id=39216971,
+                owner_handle="Chokyotager",
+            )
+            ok, _ = pq.enqueue_ticket_dir(qdir, t)
+            self.assertTrue(ok)
+
+            pr_fetches = 0
+            sleeps: list[float] = []
+            merged_prs: list[int] = []
+            dispatched_prs: list[int] = []
+
+            orig_verify = pq.gate.verify_signed_receipt_binding
+            pq.gate.verify_signed_receipt_binding = lambda **_kw: (True, None)
+            try:
+                def fake_http(method: str, url: str, _tok: str, payload=None):
+                    nonlocal pr_fetches
+                    if method == "GET" and url.endswith("/pulls/77"):
+                        pr_fetches += 1
+                        if 77 in merged_prs:
+                            return 200, {
+                                "state": "closed",
+                                "merged": True,
+                                "merge_commit_sha": "c" * 40,
+                                "head": {"sha": t["pr_head_sha"]},
+                                "base": {"ref": "main"},
+                            }
+                        state = "unknown" if pr_fetches == 1 else "clean"
+                        return 200, {
+                            "state": "open",
+                            "merged": False,
+                            "mergeable_state": state,
+                            "head": {"sha": t["pr_head_sha"]},
+                            "base": {"ref": "main"},
+                        }
+                    if method == "GET" and "/files" in url:
+                        return 200, [
+                            {"filename": f"submissions/O02/v1/{t['submission_id']}/candidate.sbean", "status": "added"},
+                            {"filename": f"submissions/O02/v1/{t['submission_id']}/metadata.json", "status": "added"},
+                        ]
+                    if method == "GET" and "/comments" in url:
+                        return 200, []
+                    if method == "POST" and "/reviews" in url:
+                        return 200, {}
+                    if method == "POST" and "/issues/" in url and "/comments" in url:
+                        return 201, {}
+                    if method == "POST" and url.endswith("/publish-competition-data.yml/dispatches"):
+                        dispatched_prs.append(int(payload["inputs"]["pr_number"]))
+                        return 204, None
+                    raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+                def fake_run(cmd, **_kw):
+                    if cmd[:3] == ["gh", "pr", "merge"]:
+                        merged_prs.append(int(cmd[3]))
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+
+                summary = pq.drain_queue_dir(
+                    queue_dir=qdir,
+                    verifier_root=vroot,
+                    reviewer_token="rev-tok",
+                    dispatch_token="disp-tok",
+                    max_batch=5,
+                    http_fn=fake_http,
+                    run_cmd=fake_run,
+                    verify_receipt_fn=lambda _t, **_kw: (True, None),
+                    sleep_fn=sleeps.append,
+                )
+            finally:
+                pq.gate.verify_signed_receipt_binding = orig_verify
+
+            self.assertEqual(sleeps, [2.0])
+            self.assertEqual(merged_prs, [77])
+            self.assertEqual(dispatched_prs, [77])
+            self.assertEqual(summary["remaining_pending_count"], 0)
+            self.assertEqual(summary["by_terminal_state"], {"PUBLISHED": 1})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/
   notes.md          # optional short engineering notes
 ```
 
-`plan.json`, `.obean`, raw `.bean`/`.cbean`/`.gbean`, `.lean`, scripts, binaries, and archives are rejected by `scripts/screen_submission.py`.
+`plan.json`, `.obean` (retired — RSI@home Alpha uses `.sbean` v2 `#@kind opt` under `OPT-01`..`OPT-05` with `track: "optimiser"`), raw `.bean`/`.cbean`/`.gbean`, `.lean`, scripts, binaries, and archives are rejected by `scripts/screen_submission.py`.
 
 ## Current state
 

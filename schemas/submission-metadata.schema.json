@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/race-to-zero/open-algorithm-agents/schemas/submission-metadata.schema.json",
   "title": "Race to Zero PR Submission Metadata (Safe Bean Only)",
-  "description": "Strict metadata schema for public Safe Bean discovery submissions under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/metadata.json. Attribution is anchored strictly to the authenticated numeric GitHub owner ID, never to fields inside this file.",
+  "description": "Strict metadata schema for public Safe Bean discovery submissions under submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/metadata.json. Supports profile-separated algorithm (.sbean alg/bean/cbean) and RSI@home Alpha optimiser (.sbean v2 #@kind opt on OPT-01..OPT-05) tracks. Attribution is anchored strictly to the authenticated numeric GitHub owner ID, never to fields inside this file.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,13 +19,27 @@
     "unpaid_ack",
     "contribution_consent"
   ],
+  "allOf": [
+    {
+      "if": {
+        "properties": { "track": { "const": "optimiser" } },
+        "required": ["track"]
+      },
+      "then": {
+        "properties": { "race_id": { "pattern": "^OPT-0[1-5]$" } }
+      },
+      "else": {
+        "properties": { "race_id": { "pattern": "^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3})$" } }
+      }
+    }
+  ],
   "properties": {
     "schema_version": {
       "const": "rtz-submission-metadata-v1"
     },
     "race_id": {
       "type": "string",
-      "pattern": "^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3})$"
+      "pattern": "^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3}|OPT-0[1-5])$"
     },
     "spec_version": {
       "type": "integer",
@@ -43,7 +57,8 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$"
     },
     "track": {
-      "const": "algorithm"
+      "type": "string",
+      "enum": ["algorithm", "optimiser"]
     },
     "candidate_file": {
       "const": "candidate.sbean"

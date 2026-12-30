@@ -629,6 +629,7 @@ def _process_single_ticket(
     run_cmd: Callable[..., subprocess.CompletedProcess[str]],
     verify_receipt_fn: Callable[..., tuple[bool, str | None]],
     check_live_incumbent: bool = True,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
     """Process one ticket. Returns (action, processed_record_or_None, updated_pending_or_None)."""
     if "_corrupt_path" in ticket:
@@ -850,7 +851,43 @@ def _process_single_ticket(
 
     merge_state = str(live_pr.get("mergeable_state") or "").strip().lower()
     if merge_state == "unknown":
-        return _defer_infra("mergeable_state_unknown")
+        # GitHub REST lazily starts computing mergeable_state on the first fetch
+        # after main moves; retry up to 3 times before deferring as transient infra.
+        for _ in range(3):
+            sleep_fn(2.0)
+            try:
+                _, refreshed_pr = http_fn(
+                    "GET",
+                    f"https://api.github.com/repos/{repo}/pulls/{pr_num}",
+                    reviewer_token,
+                )
+            except Exception as exc:
+                if _is_transient_infra_error(exc):
+                    return _defer_infra(str(exc))
+                raise
+            if not isinstance(refreshed_pr, Mapping):
+                return _defer_infra("unexpected_live_pr_response")
+            live_pr = refreshed_pr
+            live_head = str((live_pr.get("head") or {}).get("sha") or "").lower()
+            if live_head != head_sha:
+                try:
+                    _post_pr_comment(
+                        f"### Race to Zero Publication Queue Notice\n"
+                        f"- Queued commit `{head_sha[:12]}` was superseded by new PR head `{live_head[:12]}` before merge.\n"
+                        f"- The newer head commit will be screened and verified independently."
+                    )
+                except Exception:
+                    pass
+                return (
+                    "STALE_HEAD",
+                    _make_processed_record(ticket, terminal_state="STALE_HEAD", reason=f"head_moved:{live_head[:12]}"),
+                    None,
+                )
+            merge_state = str(live_pr.get("mergeable_state") or "").strip().lower()
+            if merge_state != "unknown":
+                break
+        if merge_state == "unknown":
+            return _defer_infra("mergeable_state_unknown")
 
     # 5. Approve via dedicated App token + squash merge (NO --admin!).
     try:
@@ -1013,6 +1050,7 @@ def drain_queue_dir(
     checkpoint_fn: Callable[[int, str, Mapping[str, Any] | None, Mapping[str, Any] | None], None] | None = None,
     check_live_incumbent: bool = True,
     now_fn: Callable[[], float] = time.monotonic,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """Drain pending tickets serially from `queue_dir` in fair lowest-cost-first order."""
     eff_ledger = ledger_path or (verifier_root / "events" / "ledger.jsonl")
@@ -1056,6 +1094,7 @@ def drain_queue_dir(
             run_cmd=run_cmd,
             verify_receipt_fn=verify_receipt_fn,
             check_live_incumbent=check_live_incumbent,
+            sleep_fn=sleep_fn,
         )
         _apply_ticket_transition_dir(
             queue_dir,
