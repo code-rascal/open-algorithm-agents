@@ -3,7 +3,7 @@
   "case_id": "ML065-v2-3",
   "cost": 443,
   "enqueued_at": "2026-12-30T13:27:27Z",
-  "infra_attempts": 4,
+  "infra_attempts": 5,
   "last_infra_error": "mergeable_state_unknown",
   "owner_handle": "thy-xin",
   "owner_id": 50267692,
