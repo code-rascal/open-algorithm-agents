@@ -6980,6 +6980,63 @@
       "updated_at": "2026-12-30T12:53:25Z",
       "would_enforce_decision": "ALLOW"
     },
+    "IC_kwDOWlgTcM8AAAAB6h079A": {
+      "active": true,
+      "body_sha256": "a98f2f63b3011383d16d889b064eacc678cc28c94e8b3f64f9a1bafb033063ad",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6h079A",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": false,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": true,
+      "pending_since_utc": "2026-12-30T13:42:05Z",
+      "reconcile_attempts": 1,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T13:41:23Z",
+      "would_enforce_decision": "QUARANTINE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6h1SIQ": {
+      "active": true,
+      "body_sha256": "e0d01ca8776fd4e99bfcfb9631abcd0881f70bf65ebb35457890699d262c428c",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6h1SIQ",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": false,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": true,
+      "pending_since_utc": "2026-12-30T13:42:05Z",
+      "reconcile_attempts": 1,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T13:41:37Z",
+      "would_enforce_decision": "QUARANTINE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6h1qYA": {
+      "active": true,
+      "body_sha256": "95d37a79cc5d5579e981118371a38803224a99e2c71f41002028f2aa684f033b",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6h1qYA",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": false,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": true,
+      "pending_since_utc": "2026-12-30T13:42:05Z",
+      "reconcile_attempts": 1,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T13:41:51Z",
+      "would_enforce_decision": "QUARANTINE"
+    },
     "IC_kwDOWlgTcM8AAAAB6hYn9g": {
       "active": false,
       "body_sha256": "582fecb5180779dee1d0b80360e1b7250b2c0af22912b399bd285de510582c90",
@@ -7009,61 +7066,88 @@
       "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6hv6LA": {
-      "active": true,
+      "active": false,
       "body_sha256": "03ee939a0ac7bcc4bc1930b4eae39fb38269a77af3e038c55488e8194a0886dd",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6hv6LA",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": false,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
-      "pending_publication_reconcile": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "QUARANTINE",
+      "pending_publication_reconcile": false,
       "pending_since_utc": "2026-12-30T13:38:45Z",
       "reconcile_attempts": 1,
+      "recovered_ledger_sha256": "6e47ca3977e1cab6fd31b2c6f80622898ab942bae508d189a585ff7c2d91a351",
+      "recovered_policy_version": "1.2.2",
+      "recovered_utc": "2026-12-30T13:42:05Z",
+      "recovery_reason": "ledger_publication_reconciled",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-30T13:38:17Z",
-      "would_enforce_decision": "QUARANTINE"
+      "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6hvgxg": {
-      "active": true,
+      "active": false,
       "body_sha256": "9282e1eb94af533c8613fdbfafc40e221aaa4184f84167f23aeeec07381252e9",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6hvgxg",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": false,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
-      "pending_publication_reconcile": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "QUARANTINE",
+      "pending_publication_reconcile": false,
       "pending_since_utc": "2026-12-30T13:38:45Z",
       "reconcile_attempts": 1,
+      "recovered_ledger_sha256": "6e47ca3977e1cab6fd31b2c6f80622898ab942bae508d189a585ff7c2d91a351",
+      "recovered_policy_version": "1.2.2",
+      "recovered_utc": "2026-12-30T13:42:05Z",
+      "recovery_reason": "ledger_publication_reconciled",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-30T13:38:02Z",
-      "would_enforce_decision": "QUARANTINE"
+      "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6hwQvA": {
-      "active": true,
+      "active": false,
       "body_sha256": "1309e031f9c65862787d555f532a32bbc3387b2e165166d5655e1b6f3f6bbcba",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6hwQvA",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": false,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
-      "pending_publication_reconcile": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "QUARANTINE",
+      "pending_publication_reconcile": false,
       "pending_since_utc": "2026-12-30T13:38:45Z",
       "reconcile_attempts": 1,
+      "recovered_ledger_sha256": "6e47ca3977e1cab6fd31b2c6f80622898ab942bae508d189a585ff7c2d91a351",
+      "recovered_policy_version": "1.2.2",
+      "recovered_utc": "2026-12-30T13:42:05Z",
+      "recovery_reason": "ledger_publication_reconciled",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-30T13:38:31Z",
-      "would_enforce_decision": "QUARANTINE"
+      "would_enforce_decision": "ALLOW"
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
@@ -7908,5 +7992,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T13:38:45Z"
+  "updated_utc": "2026-12-30T13:42:05Z"
 }
