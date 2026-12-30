@@ -7712,6 +7712,193 @@
       "updated_at": "2026-12-30T15:51:43Z",
       "would_enforce_decision": "ALLOW"
     },
+    "IC_kwDOWlgTcM8AAAAB6n0Aug": {
+      "active": true,
+      "body_sha256": "3f7053af6e904f9628895d5c8e75eb132e004ddff06de47ad05def276f2ff6df",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6n0Aug",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:55Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6n0FWw": {
+      "active": true,
+      "body_sha256": "a3b2e4a7c0f9db50eda8ce3a8bbc5b89dd469985069272370697c3fbab0ef40a",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6n0FWw",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:57Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6n9Vaw": {
+      "active": true,
+      "body_sha256": "f2c8e607d1811e24f5450ccc6daa37abdd1822d119811aba32f64f0d6dcfc6a2",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6n9Vaw",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:34:44Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nxhww": {
+      "active": true,
+      "body_sha256": "85b853999b0a806913b6e78e23139a4781d0dc81766e1d12c06f92f31b2da342",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nxhww",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:27:22Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nxnQg": {
+      "active": true,
+      "body_sha256": "58a2d8b8bc5ed92846ca20651939b099efe432640da76b4e5f35b377a0f46824",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nxnQg",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:27:25Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nyELg": {
+      "active": true,
+      "body_sha256": "8e6e4c05278a30eea4602f4a92c0248a1b06c88d3ae0bddb613bd06d6c2e864c",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nyELg",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:27:42Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nz1yA": {
+      "active": true,
+      "body_sha256": "ccae03bcaeae425f80e402e5ece55d51f8d74ca590d3be8afcfaa47b5cfe81b5",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nz1yA",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:48Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nzgTQ": {
+      "active": true,
+      "body_sha256": "9b2ed3ea8bde7049a72542156c4c74845f238176a8d314d9dbe8e73d363b4000",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nzgTQ",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:36Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nzlmw": {
+      "active": true,
+      "body_sha256": "616c111dbd3855bf8bd5be68a22e20a16f7b642136920ac4e8869d1fdbb1bf57",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nzlmw",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:39Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nzrWg": {
+      "active": true,
+      "body_sha256": "c91f581390ba35855fc770df5e0cac8a537637401cddc0ac67a24408a91261ff",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nzrWg",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:42Z",
+      "would_enforce_decision": "ESCALATE"
+    },
+    "IC_kwDOWlgTcM8AAAAB6nzwoA": {
+      "active": true,
+      "body_sha256": "ae47447349849f6b11cd12f38df0cb912e0d79395d96ca9dc4dc71a795ca0366",
+      "confidence": "high",
+      "content_node_id": "IC_kwDOWlgTcM8AAAAB6nzwoA",
+      "content_type": "issue_comment",
+      "decision": "FLAG",
+      "escalate_to_maintainers": true,
+      "exclude_from_agent_ingestion": true,
+      "exclude_from_website": true,
+      "pending_publication_reconcile": false,
+      "rule_ids": [
+        "R05"
+      ],
+      "updated_at": "2026-12-30T17:28:45Z",
+      "would_enforce_decision": "ESCALATE"
+    },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
       "body_sha256": "9dd519568b3654b3d2883eb325bc755b2ac87c87673f3f57ca463cdbd34cff7d",
@@ -8555,5 +8742,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T17:26:21Z"
+  "updated_utc": "2026-12-30T18:08:02Z"
 }
