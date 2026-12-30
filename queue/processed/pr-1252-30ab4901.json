@@ -1,0 +1,18 @@
+{
+  "canonical_sbean_sha256": "e4cc912f5d85df938f6dac3929146b43287d2ac0e4a3902cf8501fef22962d9d",
+  "case_id": "ML052-3",
+  "cost": 75,
+  "dispatch_http_status": 204,
+  "merge_commit_sha": "77c150ef01d1cc2d642c6c93a9dffa98a8109dff",
+  "owner_handle": "riatzukiza",
+  "owner_id": 10676925,
+  "pr_head_sha": "30ab49010a2180d0e4b94d4bc81987a6da65d275",
+  "pr_number": 1252,
+  "processed_at": "2026-12-30T08:23:45Z",
+  "race_id": "ML052",
+  "reason": "approved_merged_dispatched",
+  "schema_version": "rtz-publish-queue-processed-v1",
+  "spec_version": 1,
+  "submission_id": "ml052-v1-case3-opt-75",
+  "terminal_state": "PUBLISHED"
+}
