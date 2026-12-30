@@ -40,7 +40,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "7ba42c4df03fae62bc352fb3c397855c2b3e99cc"
+        default: "5570211d73e121dcdf68d5d5577cbf82c7fe8f06"
         type: string
 
 permissions:
@@ -189,7 +189,7 @@ jobs:
                       )
                   )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "7ba42c4df03fae62bc352fb3c397855c2b3e99cc"
+              vref = "5570211d73e121dcdf68d5d5577cbf82c7fe8f06"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
