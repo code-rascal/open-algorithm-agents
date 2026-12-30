@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "e03-v1-case3-wren-opt-54",
+  "race_id": "E03",
+  "spec_version": 1,
+  "case_id": "E03-3",
+  "parent_submission_id": "E-E03-v1-PR1811",
+  "claimed_cost": 54,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "8e229d8040969d02cabceb8c1e18e23ae1811f5615d280948fb9700e5b5e5659",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#395",
+  "notes": "Provably optimal via exact unrestricted bucketed A*. Eliminates the second load(0) (-5 load) by keeping 0 and 3 resident and recomputing {4,8} (+2 extra computes over incumbent, net -3), checkpointing only {9,17}."
+}
