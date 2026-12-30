@@ -1,0 +1,14 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "race_id": "OPT-02",
+  "spec_version": 1,
+  "submission_id": "opt02-linear-cool-swap-v1",
+  "track": "optimiser",
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "f14521913323c5e8b803ba60d2d3ad0a743a8e68c4a68bbfc51267f1edf3cc0a",
+  "parent_id": "opt_metropolis_v1",
+  "contract_sha256": "6525ce2bbd1592a6282bccafd92fe60b8d1aebc9cf6e52a87773d0893c87dbb7",
+  "authorship_mode": "ai_assisted",
+  "unpaid_ack": true,
+  "contribution_consent": true
+}
