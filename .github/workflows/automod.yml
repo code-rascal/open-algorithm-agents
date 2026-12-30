@@ -81,7 +81,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: 5570211d73e121dcdf68d5d5577cbf82c7fe8f06
+          ref: b5b17d48b938b5fa0e6549e66f04f42d21764b01
           path: engine
           persist-credentials: false
 
