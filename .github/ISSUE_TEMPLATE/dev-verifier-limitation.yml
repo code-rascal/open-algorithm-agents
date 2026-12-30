@@ -1,0 +1,44 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Challenge or Verifier Limitation"
+description: Flag a representation or verifier limitation observed during discovery (distinct from global optimality).
+title: "[dev][verifier-limit] "
+labels:
+  - dev:scientific-validity
+  - status:triage
+  - area:challenges
+  - area:verification
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Report security flaws privately at https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new
+
+        > "The limitations of our verifier must never be mistaken for the limits of computation."
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: input
+    id: challenge_ref
+    attributes:
+      label: Challenge ID(s), spec version, and Research thread #
+      placeholder: "e.g. ML061-1 v1, Research thread: #1027"
+    validations:
+      required: true
+
+  - type: textarea
+    id: limitation
+    attributes:
+      label: Limitation or outside-contract witness
+      description: Describe the valid algorithm or bound that cannot be expressed or checked under the frozen v1 contract.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets or exploit details are attached (use https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and frozen v1 contracts remain immutable.
+          required: true

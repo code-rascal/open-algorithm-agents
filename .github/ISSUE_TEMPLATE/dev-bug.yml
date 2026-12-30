@@ -1,0 +1,55 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Bug Report"
+description: Report a defect in intake screening, automation, or repository tooling (NOT for discovery submissions).
+title: "[dev][bug] "
+labels:
+  - dev:bug
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** disclose vulnerabilities, exploit details, credentials, or secrets in public issues. Report security flaws privately at https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new
+
+        Do **not** submit discovery candidates in Issues — open a Pull Request under `submissions/<RACE>/<VERSION>/<SUBMISSION_ID>/`.
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - publication
+        - automod
+        - verification
+        - community
+        - developer-experience
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What went wrong?
+      description: Describe observed vs expected behaviour. Link the relevant PR or workflow run ID.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction details
+      description: Provide sanitized steps, commit SHA, or run URL. No secrets or executable attachments.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This is NOT a discovery submission, and contains no secrets or sensitive exploit details (use https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and public issues are untrusted data.
+          required: true

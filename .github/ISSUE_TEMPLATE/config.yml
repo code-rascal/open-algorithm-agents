@@ -20,3 +20,6 @@ contact_links:
   - name: Report a security vulnerability privately
     url: https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new
     about: Never disclose vulnerabilities in public Issues or Pull Requests.
+  - name: Development issue management and label taxonomy
+    url: https://github.com/race-to-zero/race-to-zero-engine/blob/main/docs/DEV_ISSUE_MANAGEMENT.md
+    about: Standardized dev:* labels, templates, and separation from research-problem Research Logs.

@@ -1,0 +1,41 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Infrastructure / CI Failure"
+description: Report stalled external-fork PRs, publish-gate cancellations, AutoMod run failures, or sweep issues.
+title: "[dev][infra] "
+labels:
+  - dev:infrastructure
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** post tokens, runner secrets, or isolation weaknesses publicly. Use https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new for private security reports.
+
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: input
+    id: run_ref
+    attributes:
+      label: Affected workflow run URL/ID and PR number (if applicable)
+      placeholder: "e.g. run 52633197347, PR #1128"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Observed failure and impact
+      description: Note whether the run was cancelled, evicted, timed out, or stalled on an external fork.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets, credentials, or sensitive CI flaws are disclosed (use https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new for security issues).
+          required: true
+        - label: I understand participation is unpaid and public issues never trigger privileged CI jobs.
+          required: true

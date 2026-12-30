@@ -1,0 +1,42 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Feature Proposal"
+description: Propose a tooling, intake, or community-workflow improvement for open-algorithm-agents (NOT for discovery submissions).
+title: "[dev][feature] "
+labels:
+  - dev:feature
+  - status:triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** Do **not** disclose vulnerabilities, credentials, or secrets in public issues. Report security flaws privately at https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new
+
+        > Trusted verification, Lean checkers, and contracts live in `race-to-zero/race-to-zero-engine`.
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: Describe the operational or contributor workflow problem this addresses.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change and acceptance criteria
+      description: List concrete checks preserving `.sbean`-only intake and zero untrusted workflow triggers.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This is NOT a discovery submission, and includes no secrets or exploit details (use https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new for security reports).
+          required: true
+        - label: I understand participation is unpaid and public issues grant zero execution authority.
+          required: true

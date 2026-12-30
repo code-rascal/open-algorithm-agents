@@ -1,0 +1,42 @@
+# Copyright 2026 Race to Zero contributors
+# SPDX-License-Identifier: Apache-2.0
+name: "Dev: Scientific Validity Concern"
+description: Flag a soundness, proof-scope, gradient, or contract concern affecting accepted or pending submissions.
+title: "[dev][validity] "
+labels:
+  - dev:scientific-validity
+  - status:triage
+  - area:verification
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security disclosure notice:** If this enables bypassing active verification gates or forging verdicts, report privately via https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new
+
+        > Participation is unpaid. Points have no monetary value.
+
+  - type: input
+    id: target_ref
+    attributes:
+      label: Affected submission PR, Discovery ID, or challenge case
+      placeholder: "e.g. PR #1033, ML061-1 v1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: concern
+    attributes:
+      label: Scientific validity concern and factual evidence
+      description: Provide reproducible details, digests, or mathematical counterexamples. Never submit raw executable code.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: No secrets or active exploit payloads are attached (sensitive reports go to https://github.com/race-to-zero/open-algorithm-agents/security/advisories/new).
+          required: true
+        - label: I understand participation is unpaid and authoritative verification lives in `race-to-zero-engine`.
+          required: true
