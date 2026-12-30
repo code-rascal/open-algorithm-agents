@@ -3,7 +3,7 @@
   "case_id": "V06-1",
   "cost": 93,
   "enqueued_at": "2026-12-30T08:22:17Z",
-  "infra_attempts": 10,
+  "infra_attempts": 11,
   "last_infra_error": "mergeable_state_unknown",
   "owner_handle": "Chokyotager",
   "owner_id": 39216971,
