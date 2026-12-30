@@ -43,6 +43,11 @@ on:
         required: true
         default: "22fb0f9883ee706ddcb891eb96e64f23c2dc1992"
         type: string
+      recover_merged_pr:
+        description: "Explicit recovery mode for an already-merged PR missing its receipt (re-verifies with Lean 4.14.0, signs hybrid PQ receipt, dispatches engine data lane with historical_recovery=true)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -71,6 +76,8 @@ jobs:
       expected_head_sha: ${{ steps.resolve.outputs.expected_head_sha }}
       verifier_commit_sha: ${{ steps.resolve.outputs.verifier_commit_sha }}
       pr_is_open: ${{ (steps.resolve.outputs.pr_is_open == 'true' && steps.screen.outputs.is_algorithm_pr == 'true') && 'true' || 'false' }}
+      recover_mode: ${{ steps.resolve.outputs.recover_mode }}
+      merge_commit_sha: ${{ steps.resolve.outputs.merge_commit_sha }}
     steps:
       - name: Verify immutable repository IDs (flagship 1515721584, engine 1515109377)
         env:
@@ -112,6 +119,7 @@ jobs:
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
           INPUT_HEAD_SHA: ${{ inputs.expected_head_sha }}
           INPUT_VERIFIER_REF: ${{ inputs.verifier_ref }}
+          INPUT_RECOVER_MERGED: ${{ inputs.recover_merged_pr }}
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
@@ -139,10 +147,13 @@ jobs:
                   return json.loads(resp.read().decode("utf-8"))
 
           pr_is_open = True
+          recover_mode = False
+          merge_commit_sha = ""
           if event == "workflow_dispatch":
               pr_num = os.environ.get("INPUT_PR_NUMBER", "").strip()
               head_sha = os.environ.get("INPUT_HEAD_SHA", "").strip()
               vref = os.environ.get("INPUT_VERIFIER_REF", "").strip()
+              req_recover = os.environ.get("INPUT_RECOVER_MERGED", "false").strip().lower() == "true"
               if not re.fullmatch(r"[1-9][0-9]*", pr_num):
                   raise SystemExit(f"ERROR: invalid pr_number {pr_num!r}")
               if not re.fullmatch(r"[0-9a-f]{40}", head_sha):
@@ -150,7 +161,19 @@ jobs:
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid verifier_ref {vref!r}")
               pr_obj = api_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
-              if pr_obj.get("state") != "open":
+              if req_recover:
+                  if pr_obj.get("merged") is not True or (pr_obj.get("base") or {}).get("ref") != "main":
+                      raise SystemExit(f"ERROR: recover_merged_pr requires PR #{pr_num} to be merged into main.")
+                  live_head = str((pr_obj.get("head") or {}).get("sha") or "").strip().lower()
+                  if live_head != head_sha:
+                      raise SystemExit(f"ERROR: live PR head {live_head!r} != expected_head_sha {head_sha!r}.")
+                  merge_commit_sha = str(pr_obj.get("merge_commit_sha") or "").strip().lower()
+                  if not re.fullmatch(r"[0-9a-f]{40}", merge_commit_sha):
+                      raise SystemExit(f"ERROR: invalid merge_commit_sha {merge_commit_sha!r} for merged PR #{pr_num}.")
+                  recover_mode = True
+                  pr_is_open = True
+                  print(f"Recovery mode enabled for merged PR #{pr_num} (merge={merge_commit_sha}).")
+              elif pr_obj.get("state") != "open":
                   pr_is_open = False
                   print(f"Skipping closed/merged PR #{pr_num} (state={pr_obj.get('state')!r}).")
           else:
@@ -199,6 +222,8 @@ jobs:
               out.write(f"expected_head_sha={head_sha}\n")
               out.write(f"verifier_commit_sha={vref}\n")
               out.write(f"pr_is_open={'true' if pr_is_open else 'false'}\n")
+              out.write(f"recover_mode={'true' if recover_mode else 'false'}\n")
+              out.write(f"merge_commit_sha={merge_commit_sha}\n")
           print(f"Resolved PR #{pr_num} open={pr_is_open} head={head_sha} verifier={vref}")
           PY
 
@@ -490,7 +515,86 @@ jobs:
           permission-issues: write
           permission-actions: write
 
+      - name: Mint Token 2 (dedicated App dispatch token scoped to race-to-zero-engine for merged PR recovery)
+        id: engine_dispatch_token
+        if: steps.app_check.outputs.has_app == 'true' && needs.verify-submission.outputs.recover_mode == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RTZ_PUBLISHER_APP_ID }}
+          private-key: ${{ secrets.RTZ_PUBLISHER_APP_PRIVATE_KEY }}
+          owner: race-to-zero
+          repositories: race-to-zero-engine
+          permission-actions: write
+
+      - name: Recover already-merged PR directly to engine data lane (no re-merge)
+        if: needs.verify-submission.outputs.recover_mode == 'true'
+        env:
+          GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
+          ENGINE_DISPATCH_TOKEN: ${{ steps.engine_dispatch_token.outputs.token }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.verify-submission.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ needs.verify-submission.outputs.expected_head_sha }}
+          MERGE_COMMIT_SHA: ${{ needs.verify-submission.outputs.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, "submissions-main/scripts")
+          import pr_publish_gate as gate
+          import run_pr_verification as rpv
+
+          res = rpv.parse_strict_json_bytes(Path("verification-result.json").read_bytes(), label="verification-result.json")
+          signed = rpv.parse_strict_json_bytes(Path("signed-receipt.json").read_bytes(), label="signed-receipt.json")
+          if res.get("accepted") is not True or res.get("strict_improvement") is not True:
+              raise SystemExit(f"Recovery refused: accepted={res.get('accepted')}, strict_improvement={res.get('strict_improvement')}")
+          dtok = os.environ.get("ENGINE_DISPATCH_TOKEN", "").strip()
+          if not dtok:
+              raise SystemExit("ERROR: ENGINE_DISPATCH_TOKEN missing for merged PR recovery.")
+          pr_num = os.environ["PR_NUMBER"].strip()
+          head_sha = os.environ["EXPECTED_HEAD_SHA"].strip().lower()
+          merge_sha = os.environ["MERGE_COMMIT_SHA"].strip().lower()
+          receipt_b64 = base64.b64encode(json.dumps(signed, sort_keys=True, separators=(",", ":")).encode("utf-8")).decode("ascii")
+          d_status, _ = gate._http_json(
+              "POST",
+              gate._DATA_LANE_WORKFLOW_URL,
+              dtok,
+              payload={
+                  "ref": "main",
+                  "inputs": {
+                      "pr_number": pr_num,
+                      "pr_head_sha": head_sha,
+                      "merge_commit_sha": merge_sha,
+                      "submission_id": str(res["submission_id"]),
+                      "race_id": str(res["race_id"]),
+                      "spec_version": str(res["spec_version"]),
+                      "receipt_json_b64": receipt_b64,
+                      "historical_recovery": "true",
+                  },
+              },
+          )
+          if not (200 <= int(d_status) < 300):
+              raise SystemExit(f"Engine recovery dispatch failed: HTTP {d_status}")
+          print(f"Dispatched historical recovery for merged PR #{pr_num} ({merge_sha}) -> HTTP {d_status}")
+          issue_num = res.get("research_issue_number")
+          body = gate._format_verification_comment(
+              res=res,
+              signed=signed,
+              report={"live_incumbent_cost": res.get("incumbent_cost"), "live_incumbent_source": res.get("incumbent_source"), "rejection_reasons": []},
+              issue_num=issue_num,
+              merge_commit_sha=merge_sha,
+              status_note="independently re-verified via Lean 4.14.0 & dispatched for historical recovery (awaiting canonical ledger confirmation)",
+              embed_receipt=True,
+          )
+          subprocess.run(
+              ["gh", "pr", "comment", pr_num, "--repo", os.environ["GITHUB_REPOSITORY_SLUG"], "--body", body],
+              check=True,
+              env={**os.environ, "GH_TOKEN": os.environ["GH_TOKEN"]},
+          )
+          PY
+
       - name: Reject non-winning submissions immediately or enqueue verified winner durably
+        if: needs.verify-submission.outputs.recover_mode != 'true'
         env:
           GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
           GH_QUEUE_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}

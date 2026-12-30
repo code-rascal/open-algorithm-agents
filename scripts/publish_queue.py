@@ -50,6 +50,12 @@ DEFAULT_REPO = "race-to-zero/open-algorithm-agents"
 DRAIN_WORKFLOW_FILE = "publish-queue-drain.yml"
 
 TERMINAL_STATES: frozenset[str] = frozenset({
+    "VERIFIED",
+    "MERGED",
+    "DISPATCHED",
+    "DISPATCH_FAILED",
+    "LEDGER_CONFIRMED",
+    "SITE_CONFIRMED",
     "PUBLISHED",
     "PUBLISHED_PENDING_DATA_RECONCILE",
     "SUPERSEDED",
@@ -57,6 +63,23 @@ TERMINAL_STATES: frozenset[str] = frozenset({
     "INVALID",
     "STALE_HEAD",
     "CLOSED",
+})
+
+AWAITING_LEDGER_STATES: frozenset[str] = frozenset({
+    "MERGED",
+    "DISPATCHED",
+    "DISPATCH_FAILED",
+    "PUBLISHED_PENDING_DATA_RECONCILE",
+})
+
+LEDGER_ACCEPTED_STATES: frozenset[str] = frozenset({
+    "LEDGER_CONFIRMED",
+    "SITE_CONFIRMED",
+    "PUBLISHED",
+    "PUBLISHED_PENDING_DATA_RECONCILE",
+    "DISPATCHED",
+    "DISPATCH_FAILED",
+    "MERGED",
 })
 
 _BRANCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -355,6 +378,14 @@ def _make_processed_record(
     reason: str,
     merge_commit_sha: str | None = None,
     dispatch_http_status: int | None = None,
+    ledger_event_id: str | None = None,
+    ledger_confirmed_at: str | None = None,
+    site_confirmed_at: str | None = None,
+    announced: bool = False,
+    announced_at: str | None = None,
+    redispatch_attempts: int = 0,
+    research_issue_number: int | None = None,
+    incumbent_before: int | None = None,
 ) -> dict[str, Any]:
     if terminal_state not in TERMINAL_STATES:
         raise ValueError(f"Unsupported terminal_state: {terminal_state!r}")
@@ -375,6 +406,14 @@ def _make_processed_record(
         "reason": str(reason or "")[:300],
         "merge_commit_sha": merge_commit_sha,
         "dispatch_http_status": dispatch_http_status,
+        "ledger_event_id": ledger_event_id,
+        "ledger_confirmed_at": ledger_confirmed_at,
+        "site_confirmed_at": site_confirmed_at,
+        "announced": bool(announced),
+        "announced_at": announced_at,
+        "redispatch_attempts": int(redispatch_attempts),
+        "research_issue_number": research_issue_number,
+        "incumbent_before": incumbent_before,
     }
 
 
@@ -591,7 +630,7 @@ def _seed_in_batch_state(
     incumbents, canon_hashes, pr_numbers, _revoked = _load_ledger_state(ledger_path)
     for rec in processed:
         tstate = str(rec.get("terminal_state") or "")
-        if tstate not in {"PUBLISHED", "PUBLISHED_PENDING_DATA_RECONCILE"}:
+        if tstate not in LEDGER_ACCEPTED_STATES:
             continue
         pr_num = rec.get("pr_number")
         if isinstance(pr_num, int) and not isinstance(pr_num, bool):
@@ -942,51 +981,24 @@ def _process_single_ticket(
     in_batch_hashes.setdefault(case_key, set()).add(canon_sha)
     published_pr_numbers.add(pr_num)
 
-    # 7. Post PR comment embedding signed receipt JSON (for reconcile-submissions recovery safety).
+    # 7. Resolve issue number (announcement is deferred strictly until LEDGER_CONFIRMED!).
     issue_num = res.get("research_issue_number")
     if not isinstance(issue_num, int) or isinstance(issue_num, bool) or issue_num < 1:
         issue_num = rpv.lookup_research_issue_number(verifier_root, rid, sver, cid)
-    try:
-        _post_pr_comment(
-            gate._format_verification_comment(
-                res=res,
-                signed=signed,
-                report=report,
-                issue_num=issue_num,
-                merge_commit_sha=merge_commit_sha,
-                status_note="approved, merged, and dispatched (durable queue)",
-                embed_receipt=True,
-            )
-        )
-    except Exception:
-        pass
+    inc_before = (
+        report.get("live_incumbent_cost")
+        if report.get("live_incumbent_cost") is not None
+        else batch_inc
+    )
 
-    # 8. Best-effort idempotent Research Issue update.
-    if isinstance(issue_num, int) and not isinstance(issue_num, bool) and issue_num >= 1:
-        try:
-            existing_comments = gate._fetch_issue_comments(repo, issue_num, reviewer_token.strip(), http_fn)
-            if not any(merge_commit_sha in str(c.get("body") or "").lower() for c in existing_comments):
-                issue_body = gate._format_research_issue_update(
-                    res=res,
-                    pr_num=str(pr_num),
-                    merge_commit_sha=merge_commit_sha,
-                    previous_incumbent=report.get("live_incumbent_cost")
-                    if report.get("live_incumbent_cost") is not None
-                    else batch_inc,
-                )
-                http_fn(
-                    "POST",
-                    f"https://api.github.com/repos/{repo}/issues/{issue_num}/comments",
-                    reviewer_token.strip(),
-                    payload={"body": issue_body},
-                )
-        except Exception:
-            pass
-
-    # 9. Dispatch race-to-zero-engine/publish-competition-data.yml.
+    # 8. Dispatch race-to-zero-engine/publish-competition-data.yml FIRST.
+    # HTTP 2xx only establishes DISPATCHED — NEVER terminal PUBLISHED or LEDGER_CONFIRMED!
     receipt_b64 = base64.b64encode(
         json.dumps(signed, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).decode("ascii")
+    dispatch_ok = False
+    dispatch_http_status: int | None = None
+    dispatch_reason = ""
     try:
         d_status, _ = http_fn(
             "POST",
@@ -1005,29 +1017,51 @@ def _process_single_ticket(
                 },
             },
         )
-        if 200 <= int(d_status) < 300:
-            return (
-                "PUBLISHED",
-                _make_processed_record(
-                    ticket,
-                    terminal_state="PUBLISHED",
-                    reason="approved_merged_dispatched",
-                    merge_commit_sha=merge_commit_sha,
-                    dispatch_http_status=int(d_status),
-                ),
-                None,
-            )
-        reason = f"data_lane_dispatch_http_{d_status}"
+        dispatch_http_status = int(d_status)
+        if 200 <= dispatch_http_status < 300:
+            dispatch_ok = True
+            dispatch_reason = "dispatched_awaiting_ledger_confirmation"
+        else:
+            dispatch_reason = f"data_lane_dispatch_http_{dispatch_http_status}"
     except Exception as exc:
-        reason = f"data_lane_dispatch_error:{str(exc)[:180]}"
+        dispatch_reason = f"data_lane_dispatch_error:{str(exc)[:180]}"
 
+    # 9. Post PR comment embedding signed receipt JSON (for recovery/auditability) with truthful status.
+    status_label = (
+        "approved, merged, and dispatched (awaiting canonical ledger confirmation)"
+        if dispatch_ok
+        else f"approved and merged (dispatch failed: {dispatch_reason}; queued for recovery)"
+    )
+    try:
+        _post_pr_comment(
+            gate._format_verification_comment(
+                res=res,
+                signed=signed,
+                report=report,
+                issue_num=issue_num,
+                merge_commit_sha=merge_commit_sha,
+                status_note=status_label,
+                embed_receipt=True,
+            )
+        )
+    except Exception:
+        pass
+
+    # NOTE: Official Research Issue [DISCOVERY] announcements are NEVER posted here!
+    # They are posted strictly by `confirm_dispatched_dir` AFTER authenticated
+    # LEDGER_CONFIRMED verification against canonical `events/ledger.jsonl`.
+    next_state = "DISPATCHED" if dispatch_ok else "DISPATCH_FAILED"
     return (
-        "PUBLISHED_PENDING_DATA_RECONCILE",
+        next_state,
         _make_processed_record(
             ticket,
-            terminal_state="PUBLISHED_PENDING_DATA_RECONCILE",
-            reason=reason,
+            terminal_state=next_state,
+            reason=dispatch_reason,
             merge_commit_sha=merge_commit_sha,
+            dispatch_http_status=dispatch_http_status,
+            announced=False,
+            research_issue_number=issue_num if isinstance(issue_num, int) and not isinstance(issue_num, bool) and issue_num >= 1 else None,
+            incumbent_before=int(inc_before) if isinstance(inc_before, int) and not isinstance(inc_before, bool) else None,
         ),
         None,
     )
@@ -1130,6 +1164,251 @@ def drain_queue_dir(
     }
 
 
+def _match_ledger_event(
+    ledger_events: Sequence[Mapping[str, Any]],
+    rec: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Match a processed record against an authenticated canonical `plan_evaluated` event."""
+    pr_num = rec.get("pr_number")
+    head_sha = str(rec.get("pr_head_sha") or "").strip().lower()
+    merge_sha = str(rec.get("merge_commit_sha") or "").strip().lower()
+    rid = str(rec.get("race_id") or "").strip()
+    sver = rec.get("spec_version")
+    cid_raw = rec.get("case_id")
+    cid = str(cid_raw).strip() if isinstance(cid_raw, str) and cid_raw.strip() else None
+    canon_sha = str(rec.get("canonical_sbean_sha256") or "").strip().lower()
+    if not (isinstance(pr_num, int) and _SHA40_RE.fullmatch(head_sha) and _SHA40_RE.fullmatch(merge_sha) and _SHA64_RE.fullmatch(canon_sha)):
+        return None
+    for ev in ledger_events:
+        if ev.get("type") != "plan_evaluated":
+            continue
+        if ev.get("pr_number") != pr_num:
+            continue
+        if str(ev.get("pr_head_sha") or "").strip().lower() != head_sha:
+            continue
+        if str(ev.get("merge_commit_sha") or "").strip().lower() != merge_sha:
+            continue
+        if str(ev.get("race_id") or "").strip() != rid:
+            continue
+        if ev.get("spec_version") != sver:
+            continue
+        ev_cid_raw = ev.get("case_id")
+        ev_cid = str(ev_cid_raw).strip() if isinstance(ev_cid_raw, str) and ev_cid_raw.strip() else None
+        if ev_cid != cid:
+            continue
+        if str(ev.get("canonical_sbean_sha256") or "").strip().lower() != canon_sha:
+            continue
+        return dict(ev)
+    return None
+
+
+def confirm_dispatched_dir(
+    *,
+    queue_dir: Path,
+    repo: str = DEFAULT_REPO,
+    verifier_root: Path,
+    ledger_path: Path,
+    reviewer_token: str = "",
+    dispatch_token: str = "",
+    site_origin: str = "https://racetozero.dev",
+    check_site: bool = False,
+    max_redispatch: int = 5,
+    http_fn: Callable[..., tuple[int, Any]] = gate._http_json,
+    site_fetch_fn: Callable[[str], str] | None = None,
+    checkpoint_fn: Callable[[dict[str, Any]], None] | None = None,
+) -> dict[str, Any]:
+    """Reconcile DISPATCHED/MERGED records against canonical ledger & live website.
+
+    Security invariants:
+    - Official Research Issue [DISCOVERY] announcements are posted STRICTLY AFTER
+      an exact binding match (`pr_number`, `pr_head_sha`, `merge_commit_sha`,
+      `race_id`, `spec_version`, `case_id`, `canonical_sbean_sha256`) exists in
+      `ledger_path` (canonical `events/ledger.jsonl`).
+    - HTTP 2xx dispatch acceptance alone NEVER transitions to LEDGER_CONFIRMED.
+    - Missing ledger entries trigger bounded idempotent re-dispatch if a verified
+      signed receipt comment exists on the merged PR.
+    """
+    ledger_events: list[dict[str, Any]] = []
+    if ledger_path.is_file() and ledger_path.stat().st_size > 0:
+        for lineno, raw_line in enumerate(ledger_path.read_bytes().splitlines(), start=1):
+            if not raw_line.strip():
+                continue
+            ev = rpv.parse_strict_json_bytes(raw_line, label=f"{ledger_path.name}:{lineno}")
+            if isinstance(ev, dict):
+                ledger_events.append(ev)
+
+    _pending, processed = load_queue_dir(queue_dir)
+    ledger_confirmed_now: list[int] = []
+    site_confirmed_now: list[int] = []
+    announced_now: list[int] = []
+    redispatched_now: list[int] = []
+    still_awaiting: list[int] = []
+    updated_records: list[dict[str, Any]] = []
+
+    def _default_site_fetch(url: str) -> str:
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+
+    fetch_site = site_fetch_fn or _default_site_fetch
+    site_cache: dict[str, str] = {}
+
+    for rec in processed:
+        st = str(rec.get("terminal_state") or "")
+        pr_num = int(rec.get("pr_number") or 0)
+        head_sha = str(rec.get("pr_head_sha") or "").lower()
+        if st not in AWAITING_LEDGER_STATES and st != "LEDGER_CONFIRMED":
+            continue
+        if not (pr_num > 0 and _SHA40_RE.fullmatch(head_sha)):
+            continue
+
+        matched_ev = _match_ledger_event(ledger_events, rec)
+        changed = False
+        new_rec = dict(rec)
+
+        if st in AWAITING_LEDGER_STATES:
+            if matched_ev is not None:
+                new_rec["terminal_state"] = "LEDGER_CONFIRMED"
+                new_rec["ledger_event_id"] = str(matched_ev.get("event_id") or "")
+                new_rec["ledger_confirmed_at"] = _utc_now_iso()
+                new_rec["reason"] = "canonical_ledger_event_verified"
+                ledger_confirmed_now.append(pr_num)
+                changed = True
+                # ONLY NOW post the official Research Issue [DISCOVERY] announcement (idempotently)!
+                if not new_rec.get("announced") and reviewer_token.strip():
+                    issue_num = new_rec.get("research_issue_number")
+                    if not isinstance(issue_num, int) or isinstance(issue_num, bool) or issue_num < 1:
+                        issue_num = rpv.lookup_research_issue_number(
+                            verifier_root,
+                            str(new_rec.get("race_id") or "") or None,
+                            int(new_rec.get("spec_version") or 0),
+                            new_rec.get("case_id"),
+                        )
+                    merge_sha = str(new_rec.get("merge_commit_sha") or "").lower()
+                    if isinstance(issue_num, int) and not isinstance(issue_num, bool) and issue_num >= 1 and merge_sha:
+                        try:
+                            existing_comments = gate._fetch_issue_comments(repo, issue_num, reviewer_token.strip(), http_fn)
+                            already_posted = any(
+                                merge_sha in str(c.get("body") or "").lower()
+                                for c in existing_comments
+                            )
+                            if not already_posted:
+                                synth_res = {
+                                    "race_id": str(new_rec.get("race_id") or ""),
+                                    "spec_version": int(new_rec.get("spec_version") or 0),
+                                    "case_id": new_rec.get("case_id"),
+                                    "submission_id": str(new_rec.get("submission_id") or ""),
+                                    "cost": int(matched_ev.get("work_cost") or new_rec.get("cost") or 0),
+                                    "canonical_sbean_sha256": str(new_rec.get("canonical_sbean_sha256") or ""),
+                                    "theorem": str(matched_ev.get("theorem") or ""),
+                                    "owner_handle": str(matched_ev.get("owner_handle") or new_rec.get("owner_handle") or ""),
+                                }
+                                issue_body = gate._format_research_issue_update(
+                                    res=synth_res,
+                                    pr_num=str(pr_num),
+                                    merge_commit_sha=merge_sha,
+                                    previous_incumbent=new_rec.get("incumbent_before"),
+                                )
+                                http_fn(
+                                    "POST",
+                                    f"https://api.github.com/repos/{repo}/issues/{issue_num}/comments",
+                                    reviewer_token.strip(),
+                                    payload={"body": issue_body},
+                                )
+                                announced_now.append(pr_num)
+                            new_rec["announced"] = True
+                            new_rec["announced_at"] = _utc_now_iso()
+                        except Exception:
+                            pass
+            else:
+                # Still missing from canonical ledger -> bounded re-dispatch if signed receipt comment exists.
+                still_awaiting.append(pr_num)
+                attempts = int(new_rec.get("redispatch_attempts") or 0)
+                if attempts < max_redispatch and dispatch_token.strip() and reviewer_token.strip():
+                    try:
+                        _, comments = http_fn(
+                            "GET",
+                            f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments?per_page=100",
+                            reviewer_token.strip(),
+                        )
+                        rcpt_re = re.compile(
+                            r"<details>\s*<summary>\s*Signed hybrid verification receipt\s*\(rtz-verification-receipt-v1\)\s*</summary>\s*```json\s*(\{.*?\})\s*```\s*</details>",
+                            re.DOTALL | re.IGNORECASE,
+                        )
+                        raw_blocks = []
+                        if isinstance(comments, list):
+                            for c in comments:
+                                if isinstance(c, Mapping):
+                                    raw_blocks.extend(m.group(1).strip() for m in rcpt_re.finditer(str(c.get("body") or "")))
+                        if raw_blocks:
+                            b64 = base64.b64encode(raw_blocks[-1].encode("utf-8")).decode("ascii")
+                            d_st, _ = http_fn(
+                                "POST",
+                                gate._DATA_LANE_WORKFLOW_URL,
+                                dispatch_token.strip(),
+                                payload={
+                                    "ref": "main",
+                                    "inputs": {
+                                        "pr_number": str(pr_num),
+                                        "pr_head_sha": head_sha,
+                                        "merge_commit_sha": str(new_rec.get("merge_commit_sha") or "").lower(),
+                                        "submission_id": str(new_rec.get("submission_id") or ""),
+                                        "race_id": str(new_rec.get("race_id") or ""),
+                                        "spec_version": str(new_rec.get("spec_version") or 1),
+                                        "receipt_json_b64": b64,
+                                    },
+                                },
+                            )
+                            new_rec["redispatch_attempts"] = attempts + 1
+                            new_rec["dispatch_http_status"] = int(d_st)
+                            if 200 <= int(d_st) < 300:
+                                new_rec["terminal_state"] = "DISPATCHED"
+                                new_rec["reason"] = f"redispatched_attempt_{attempts + 1}"
+                                redispatched_now.append(pr_num)
+                            else:
+                                new_rec["terminal_state"] = "DISPATCH_FAILED"
+                                new_rec["reason"] = f"redispatch_http_{d_st}"
+                            changed = True
+                    except Exception:
+                        pass
+
+        if check_site and str(new_rec.get("terminal_state") or "") == "LEDGER_CONFIRMED" and matched_ev is not None:
+            rid = str(new_rec.get("race_id") or "").strip()
+            entry_id = str(matched_ev.get("entry_id") or f"E-{rid}-v{new_rec.get('spec_version')}-PR{pr_num}")
+            if rid:
+                url = f"{site_origin.rstrip('/')}/races/{rid}/agent.txt"
+                if url not in site_cache:
+                    try:
+                        site_cache[url] = fetch_site(url)
+                    except Exception:
+                        site_cache[url] = ""
+                txt = site_cache[url]
+                if entry_id and entry_id in txt:
+                    new_rec["terminal_state"] = "SITE_CONFIRMED"
+                    new_rec["site_confirmed_at"] = _utc_now_iso()
+                    new_rec["reason"] = "live_site_confirmed"
+                    site_confirmed_now.append(pr_num)
+                    changed = True
+
+        if changed:
+            proc_path = queue_dir / processed_rel_path(pr_num, head_sha)
+            proc_path.parent.mkdir(parents=True, exist_ok=True)
+            proc_path.write_text(json.dumps(new_rec, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            updated_records.append(new_rec)
+            if checkpoint_fn is not None:
+                checkpoint_fn(new_rec)
+
+    return {
+        "ok": True,
+        "ledger_confirmed_now": ledger_confirmed_now,
+        "site_confirmed_now": site_confirmed_now,
+        "announced_now": announced_now,
+        "redispatched_now": redispatched_now,
+        "still_awaiting_ledger": still_awaiting,
+        "updated_count": len(updated_records),
+    }
+
+
 def dispatch_drain_workflow(
     *,
     repo: str,
@@ -1202,6 +1481,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_st.add_argument("--repo", default=DEFAULT_REPO)
     p_st.add_argument("--branch", default=DEFAULT_QUEUE_BRANCH)
 
+    p_cf = sub.add_parser("confirm", help="Confirm DISPATCHED/MERGED records against canonical ledger & live site, then announce.")
+    p_cf.add_argument("--repo", default=DEFAULT_REPO)
+    p_cf.add_argument("--branch", default=DEFAULT_QUEUE_BRANCH)
+    p_cf.add_argument("--verifier-root", required=True)
+    p_cf.add_argument("--ledger", default=None)
+    p_cf.add_argument("--site-origin", default="https://racetozero.dev")
+    p_cf.add_argument("--check-site", action="store_true")
+    p_cf.add_argument("--max-redispatch", type=int, default=5)
+
     args = parser.parse_args(argv)
     if args.cmd == "status":
         tok = os.environ.get("GH_TOKEN", "").strip()
@@ -1261,6 +1549,60 @@ def main(argv: Sequence[str] | None = None) -> int:
             "branch": args.branch,
             "drain_dispatch": drain_status,
         }, indent=2, sort_keys=True))
+        return 0
+
+    if args.cmd == "confirm":
+        reviewer_token = os.environ.get("GH_REVIEW_MERGE_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
+        dispatch_token = (
+            os.environ.get("RTZ_APP_DISPATCH_TOKEN", "").strip()
+            or os.environ.get("RTZ_DATA_LANE_DISPATCH_TOKEN", "").strip()
+        )
+        if not reviewer_token:
+            raise SystemExit("ERROR: GH_REVIEW_MERGE_TOKEN or GH_TOKEN is required to confirm.")
+        remote_url = f"https://github.com/{args.repo}.git"
+        safe_b = _safe_branch(args.branch)
+        env = _git_env_with_token(reviewer_token)
+        ledger_p = Path(args.ledger) if args.ledger else (Path(args.verifier_root) / "events" / "ledger.jsonl")
+
+        def _cp_rec(updated: Mapping[str, Any]) -> None:
+            pr_n = int(updated["pr_number"])
+            h_sha = str(updated["pr_head_sha"]).lower()
+            _sync_branch_apply_and_push(
+                repo=args.repo,
+                branch=safe_b,
+                token=reviewer_token,
+                commit_message=f"queue: confirm PR #{pr_n} ({h_sha[:8]}) -> {updated.get('terminal_state')}",
+                mutate_fn=lambda wd: (
+                    _apply_ticket_transition_dir(
+                        wd,
+                        pr_number=pr_n,
+                        expected_head_sha=h_sha,
+                        processed_record=updated,
+                    ),
+                    None,
+                ),
+            )
+
+        with tempfile.TemporaryDirectory(prefix="rtz_confirm_") as tmp:
+            work = Path(tmp)
+            _git(["init", "-b", safe_b], cwd=work, env=env)
+            ls = _git(["ls-remote", "--exit-code", "--heads", remote_url, safe_b], cwd=work, env=env, check=False)
+            if ls.returncode == 0:
+                _git(["fetch", "--depth=1", remote_url, f"refs/heads/{safe_b}"], cwd=work, env=env)
+                _git(["checkout", "-B", safe_b, "FETCH_HEAD"], cwd=work, env=env)
+            summary = confirm_dispatched_dir(
+                queue_dir=work,
+                repo=args.repo,
+                verifier_root=Path(args.verifier_root),
+                ledger_path=ledger_p,
+                reviewer_token=reviewer_token,
+                dispatch_token=dispatch_token,
+                site_origin=args.site_origin,
+                check_site=bool(args.check_site),
+                max_redispatch=args.max_redispatch,
+                checkpoint_fn=_cp_rec,
+            )
+        print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
 
     if args.cmd == "drain":

@@ -192,6 +192,23 @@ jobs:
             --redispatch-if-remaining \
             --report-out publish-drain-report.json
 
+      - name: Confirm DISPATCHED/MERGED tickets against canonical ledger & live site (announce strictly after LEDGER_CONFIRMED)
+        if: always() && steps.app_check.outputs.has_app == 'true'
+        env:
+          GH_TOKEN: ${{ steps.reviewer_token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_REVIEW_MERGE_TOKEN: ${{ steps.reviewer_token.outputs.token }}
+          RTZ_APP_DISPATCH_TOKEN: ${{ steps.engine_token.outputs.token }}
+          RTZ_DATA_LANE_DISPATCH_TOKEN: ${{ secrets.RTZ_DATA_LANE_DISPATCH_TOKEN }}
+          GITHUB_REPOSITORY_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 submissions-main/scripts/publish_queue.py confirm \
+            --repo "$GITHUB_REPOSITORY_SLUG" \
+            --branch publish-queue-state \
+            --verifier-root verifier \
+            --check-site \
+            --max-redispatch 5
+
       - name: Cooldown-guarded post-drain AutoMod freshness recovery (non-blocking, isolated)
         if: always() && steps.app_check.outputs.has_app == 'true'
         continue-on-error: true

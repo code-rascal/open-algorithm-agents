@@ -343,7 +343,8 @@ class TestSyntheticBurstRegression(unittest.TestCase):
             finally:
                 pq.gate.verify_signed_receipt_binding = orig_verify
 
-            # Exact 5 unique winners merged & dispatched (zero duplicates, zero lost tickets!):
+            # Exact 5 unique winners merged & dispatched (zero duplicates, zero lost tickets!).
+            # HTTP 2xx dispatch MUST record DISPATCHED (NOT terminal PUBLISHED!).
             self.assertEqual(sorted(merged_prs), [11, 21, 22, 24, 25])
             self.assertEqual(sorted(dispatched_prs), [11, 21, 22, 24, 25])
             # All verified data-only duplicate/superseded PRs gracefully closed;
@@ -357,7 +358,7 @@ class TestSyntheticBurstRegression(unittest.TestCase):
             # Only PR #23 (transient infra error) stays pending in queue/pending!
             self.assertEqual(summary["remaining_pending_count"], 1)
             by_pr = {r["pr_number"]: r["action"] for r in summary["results"]}
-            self.assertEqual(by_pr[11], "PUBLISHED")
+            self.assertEqual(by_pr[11], "DISPATCHED")
             self.assertEqual(by_pr[14], "DUPLICATE")
             self.assertEqual(by_pr[15], "SUPERSEDED")
             self.assertEqual(by_pr[16], "SUPERSEDED")
@@ -493,7 +494,157 @@ class TestSyntheticBurstRegression(unittest.TestCase):
             self.assertEqual(merged_prs, [77])
             self.assertEqual(dispatched_prs, [77])
             self.assertEqual(summary["remaining_pending_count"], 0)
-            self.assertEqual(summary["by_terminal_state"], {"PUBLISHED": 1})
+            self.assertEqual(summary["by_terminal_state"], {"DISPATCHED": 1})
+
+    def test_no_premature_announcement_and_ledger_to_site_confirmation(self) -> None:
+        """HTTP 2xx dispatch -> DISPATCHED (no issue announcement); ledger match -> LEDGER_CONFIRMED + announce once; site match -> SITE_CONFIRMED."""
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            qdir = td / "queue_repo"
+            vroot = _make_verifier_root(td)
+            ledger_p = vroot / "events" / "ledger.jsonl"
+            t = _make_ticket(
+                pr_number=88,
+                race_id="O02",
+                case_id="O02-1",
+                cost=30,
+                sbean_sha="8" * 64,
+                owner_id=10676925,
+                owner_handle="riatzukiza",
+            )
+            pq.enqueue_ticket_dir(qdir, t)
+            issue_comments: list[str] = []
+            merged_prs: list[int] = []
+            dispatched: list[int] = []
+
+            def fake_http(method: str, url: str, _tok: str, payload=None):
+                if method == "GET" and url.endswith("/pulls/88"):
+                    if 88 in merged_prs:
+                        return 200, {"state": "closed", "merged": True, "merge_commit_sha": "d" * 40, "head": {"sha": t["pr_head_sha"]}, "base": {"ref": "main"}}
+                    return 200, {"state": "open", "merged": False, "mergeable_state": "clean", "head": {"sha": t["pr_head_sha"]}, "base": {"ref": "main"}}
+                if method == "GET" and "/files" in url:
+                    return 200, [
+                        {"filename": f"submissions/O02/v1/{t['submission_id']}/candidate.sbean", "status": "added"},
+                        {"filename": f"submissions/O02/v1/{t['submission_id']}/metadata.json", "status": "added"},
+                    ]
+                if method == "GET" and "/comments" in url:
+                    return 200, [{"body": c} for c in issue_comments]
+                if method == "POST" and "/reviews" in url:
+                    return 200, {}
+                if method == "POST" and "/issues/4/comments" in url:
+                    issue_comments.append(str((payload or {}).get("body") or ""))
+                    return 201, {}
+                if method == "POST" and url.endswith("/publish-competition-data.yml/dispatches"):
+                    dispatched.append(88)
+                    return 204, None
+                raise AssertionError(f"Unexpected HTTP {method} {url}")
+
+            def fake_run(cmd, **_kw):
+                if cmd[:3] == ["gh", "pr", "merge"]:
+                    merged_prs.append(88)
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            orig_verify = pq.gate.verify_signed_receipt_binding
+            pq.gate.verify_signed_receipt_binding = lambda **_kw: (True, None)
+            try:
+                drain_res = pq.drain_queue_dir(
+                    queue_dir=qdir,
+                    verifier_root=vroot,
+                    reviewer_token="rev-tok",
+                    dispatch_token="disp-tok",
+                    max_batch=5,
+                    http_fn=fake_http,
+                    run_cmd=fake_run,
+                    verify_receipt_fn=lambda _t, **_kw: (True, None),
+                )
+            finally:
+                pq.gate.verify_signed_receipt_binding = orig_verify
+            self.assertEqual(drain_res["by_terminal_state"], {"DISPATCHED": 1})
+            self.assertEqual(dispatched, [88])
+            # CRITICAL: zero premature Research Issue announcement before ledger confirmation!
+            self.assertEqual(issue_comments, [])
+
+            # Confirm while ledger is still empty (e.g. engine dispatch failed silently) -> stays DISPATCHED!
+            cf1 = pq.confirm_dispatched_dir(
+                queue_dir=qdir,
+                verifier_root=vroot,
+                ledger_path=ledger_p,
+                reviewer_token="rev-tok",
+                dispatch_token="",
+                http_fn=fake_http,
+            )
+            self.assertEqual(cf1["ledger_confirmed_now"], [])
+            self.assertEqual(cf1["still_awaiting_ledger"], [88])
+            self.assertEqual(issue_comments, [])
+
+            # Mismatched merge_commit_sha in ledger MUST NOT confirm!
+            ledger_p.write_text(json.dumps({
+                "type": "plan_evaluated",
+                "event_id": "evt-pr-88-bad",
+                "entry_id": "E-O02-v1-PR88",
+                "pr_number": 88,
+                "pr_head_sha": t["pr_head_sha"],
+                "merge_commit_sha": "e" * 40,
+                "race_id": "O02",
+                "spec_version": 1,
+                "case_id": "O02-1",
+                "work_cost": 30,
+                "canonical_sbean_sha256": "8" * 64,
+            }) + "\n", encoding="utf-8")
+            cf_bad = pq.confirm_dispatched_dir(
+                queue_dir=qdir,
+                verifier_root=vroot,
+                ledger_path=ledger_p,
+                reviewer_token="rev-tok",
+                dispatch_token="",
+                http_fn=fake_http,
+            )
+            self.assertEqual(cf_bad["ledger_confirmed_now"], [])
+            self.assertEqual(issue_comments, [])
+
+            # Exact binding in canonical ledger -> LEDGER_CONFIRMED + announced ONCE!
+            ledger_p.write_text(json.dumps({
+                "type": "plan_evaluated",
+                "event_id": "evt-pr-88-good",
+                "entry_id": "E-O02-v1-PR88",
+                "pr_number": 88,
+                "pr_head_sha": t["pr_head_sha"],
+                "merge_commit_sha": "d" * 40,
+                "race_id": "O02",
+                "spec_version": 1,
+                "case_id": "O02-1",
+                "work_cost": 30,
+                "canonical_sbean_sha256": "8" * 64,
+                "theorem": "RaceToZero.Test.sound",
+                "owner_handle": "riatzukiza",
+            }) + "\n", encoding="utf-8")
+            cf2 = pq.confirm_dispatched_dir(
+                queue_dir=qdir,
+                verifier_root=vroot,
+                ledger_path=ledger_p,
+                reviewer_token="rev-tok",
+                check_site=True,
+                site_fetch_fn=lambda _u: "stale agent.txt without entry",
+                http_fn=fake_http,
+            )
+            self.assertEqual(cf2["ledger_confirmed_now"], [88])
+            self.assertEqual(cf2["announced_now"], [88])
+            self.assertEqual(cf2["site_confirmed_now"], [])
+            self.assertEqual(len(issue_comments), 1)
+
+            # Re-run confirm once live site updates -> SITE_CONFIRMED, zero duplicate announcement!
+            cf3 = pq.confirm_dispatched_dir(
+                queue_dir=qdir,
+                verifier_root=vroot,
+                ledger_path=ledger_p,
+                reviewer_token="rev-tok",
+                check_site=True,
+                site_fetch_fn=lambda _u: "CURRENT INCUMBENT: 30 via E-O02-v1-PR88",
+                http_fn=fake_http,
+            )
+            self.assertEqual(cf3["site_confirmed_now"], [88])
+            self.assertEqual(cf3["announced_now"], [])
+            self.assertEqual(len(issue_comments), 1)
 
 
 if __name__ == "__main__":
