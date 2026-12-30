@@ -280,9 +280,14 @@ class TestSyntheticBurstRegression(unittest.TestCase):
                 self.assertEqual(reason_dup, "already_pending")
 
                 merged_prs: list[int] = []
+                closed_prs: list[int] = []
                 dispatched_prs: list[int] = []
 
                 def fake_http(method: str, url: str, _tok: str, payload=None):
+                    if method == "PATCH" and "/pulls/" in url and (payload or {}).get("state") == "closed":
+                        pr_n = int(url.rstrip("/").split("/")[-1])
+                        closed_prs.append(pr_n)
+                        return 200, {"state": "closed"}
                     if method == "GET" and "/pulls/" in url and "/files" not in url:
                         pr_n = int(url.rstrip("/").split("/")[-1])
                         t = next(x for x in tickets if x["pr_number"] == pr_n)
@@ -341,6 +346,13 @@ class TestSyntheticBurstRegression(unittest.TestCase):
             # Exact 5 unique winners merged & dispatched (zero duplicates, zero lost tickets!):
             self.assertEqual(sorted(merged_prs), [11, 21, 22, 24, 25])
             self.assertEqual(sorted(dispatched_prs), [11, 21, 22, 24, 25])
+            # All verified data-only duplicate/superseded PRs gracefully closed;
+            # mixed-file (#18), tampered (#20), stale (#17), already-closed (#19),
+            # transient (#23), and winners (#11,#21,#22,#24,#25) MUST NOT be auto-closed.
+            self.assertEqual(
+                sorted(closed_prs),
+                [10, 12, 13, 14, 15, 16, 26, 27, 28, 29, 30, 31, 32, 33, 34],
+            )
             self.assertEqual(summary["processed_count"], 25)
             # Only PR #23 (transient infra error) stays pending in queue/pending!
             self.assertEqual(summary["remaining_pending_count"], 1)

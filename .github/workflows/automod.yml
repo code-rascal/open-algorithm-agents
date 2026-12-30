@@ -21,7 +21,7 @@ name: AutoMod community safety scan
 
 on:
   schedule:
-    - cron: "12,42 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -81,7 +81,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: a69537e4cbaf34d677a935302a3b6a2d937afe28
+          ref: 636b3be6d619ff017d3746f0fde16085d372b071
           path: engine
           persist-credentials: false
 
@@ -194,7 +194,9 @@ jobs:
                   f"partial_failures={len(c.get('partial_failures') or [])} "
                   f"backlog_remaining={c.get('backlog_remaining')} "
                   f"cleared={len(c.get('entries') or {})} "
-                  f"quarantined={summary.get('active_quarantined')}"
+                  f"quarantined={summary.get('active_quarantined')} "
+                  f"pending_pub={summary.get('pending_publication_count')} "
+                  f"reconciled_pub={summary.get('reconciled_publication_count')}"
               )
           PY
 

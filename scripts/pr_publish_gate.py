@@ -641,6 +641,145 @@ def _is_transient_merge_error(exc: subprocess.CalledProcessError) -> bool:
     return any(marker in detail for marker in transient_markers)
 
 
+def classify_non_winning_verified(
+    *,
+    res: Mapping[str, Any],
+    report: Mapping[str, Any] | None = None,
+    batch_incumbent: int | None = None,
+    is_duplicate: bool = False,
+) -> str | None:
+    """Classify an accepted non-winning .sbean submission for graceful auto-close.
+
+    Returns ``VERIFIED_DUPLICATE``, ``VERIFIED_TIE``, ``VERIFIED_SUPERSEDED``,
+    or ``None`` (fail-safe: NEVER auto-close unverified/invalid/error PRs).
+    """
+    if res.get("accepted") is not True:
+        return None
+    if str(res.get("source_kind") or "sbean") != "sbean":
+        return None
+    reasons = [str(r) for r in ((report or {}).get("rejection_reasons") or [])]
+    if is_duplicate or any("duplicate_canonical_sbean_sha256" in r for r in reasons):
+        return "VERIFIED_DUPLICATE"
+    if any("lookup_failed" in r or "missing_valid_cost" in r for r in reasons):
+        return None
+    cost = res.get("cost")
+    inc = (
+        batch_incumbent
+        if batch_incumbent is not None
+        else (
+            report.get("live_incumbent_cost")
+            if report and report.get("live_incumbent_cost") is not None
+            else res.get("incumbent_cost")
+        )
+    )
+    if isinstance(cost, bool) or not isinstance(cost, int):
+        return None
+    if isinstance(inc, bool) or not isinstance(inc, int):
+        return None
+    if cost == inc:
+        return "VERIFIED_TIE"
+    if cost > inc:
+        return "VERIFIED_SUPERSEDED"
+    return None
+
+
+def format_graceful_close_comment(
+    *,
+    classification: str,
+    res: Mapping[str, Any],
+    incumbent_cost: int | None,
+    incumbent_source: str | None = None,
+    existing_record_note: str | None = None,
+) -> str:
+    """Build a transparent, appreciative explanation for a gracefully closed non-winning PR."""
+    safe_race = rpv.sanitize_comment_text(res.get("race_id"), max_len=32)
+    safe_case = rpv.sanitize_comment_text(res.get("case_id"), max_len=64)
+    safe_thm = rpv.sanitize_comment_text(res.get("theorem"), max_len=160)
+    safe_sbean = rpv.sanitize_comment_text(res.get("canonical_sbean_sha256"), max_len=64)
+    safe_head = rpv.sanitize_comment_text(res.get("pr_head_sha"), max_len=40)
+    safe_src = rpv.sanitize_comment_text(incumbent_source or res.get("incumbent_source") or "incumbent", max_len=40)
+    cost = res.get("cost")
+    if classification == "VERIFIED_TIE":
+        headline = f"Verified Tie — `{safe_race} v{res.get('spec_version')}` (`{safe_case}`)"
+        summary = (
+            f"Thank you for contributing! Lean 4.14.0 independently verified this candidate at cost "
+            f"**`{cost}`**, which ties the current incumbent (**`{incumbent_cost}`** via `{safe_src}`). "
+            f"Because Race to Zero awards records strictly for improvements (`cost < incumbent`) and "
+            f"preserves the earlier entry on ties, this PR is being closed gracefully without merging."
+        )
+    elif classification == "VERIFIED_DUPLICATE":
+        headline = f"Verified Duplicate — `{safe_race} v{res.get('spec_version')}` (`{safe_case}`)"
+        note = rpv.sanitize_comment_text(existing_record_note, max_len=160) if existing_record_note else "already recorded"
+        summary = (
+            f"Thank you for contributing! An identical canonical Safe Bean candidate "
+            f"(`{safe_sbean[:16]}...`) is {note} for `{safe_race} v{res.get('spec_version')}` (`{safe_case}`). "
+            f"To prevent duplicate credit, this PR is being closed gracefully without merging."
+        )
+    else:
+        headline = f"Verified, Superseded by Stronger Incumbent — `{safe_race} v{res.get('spec_version')}` (`{safe_case}`)"
+        summary = (
+            f"Thank you for contributing! Lean 4.14.0 independently verified this candidate at cost "
+            f"**`{cost}`**, which is above the stronger current incumbent (**`{incumbent_cost}`** via `{safe_src}`). "
+            f"Because records require strict improvement (`cost < incumbent`), this PR is being closed gracefully without merging."
+        )
+    lines = [
+        f"### Race to Zero Reconciliation — {headline}",
+        "",
+        summary,
+        "",
+        f"- PR head SHA: `{safe_head}`",
+        f"- Derived cost: `{cost}` (baseline: `{res.get('case_baseline_cost')}`, incumbent: `{incumbent_cost}` via `{safe_src}`)",
+        f"- Theorem: `{safe_thm}`",
+        f"- Canonical Safe Bean SHA-256: `{safe_sbean}`",
+        "- Classification: `" + classification + "` (strict-improvement rule preserved; zero penalty)",
+    ]
+    return rpv._CLOSING_KEYWORD_RE.sub("ref ", "\n".join(lines))
+
+
+def maybe_close_verified_non_winning_pr(
+    *,
+    repo: str,
+    pr_number: str | int,
+    expected_head: str,
+    live_pr: Mapping[str, Any],
+    live_pr_files: Sequence[Mapping[str, Any]],
+    classification: str | None,
+    comment_body: str,
+    token: str,
+    http_fn: Callable[..., tuple[int, Any]] = _http_json,
+    post_comment_fn: Callable[[str], None] | None = None,
+) -> tuple[bool, str]:
+    """Fail-closed graceful closer for verified data-only non-winning submission PRs."""
+    if classification not in {"VERIFIED_TIE", "VERIFIED_SUPERSEDED", "VERIFIED_DUPLICATE"}:
+        return False, "classification_not_closable"
+    if not token.strip():
+        return False, "missing_token"
+    if str(live_pr.get("state") or "").lower() != "open":
+        return False, "pr_not_open"
+    live_head = str(((live_pr.get("head") or {}) if isinstance(live_pr.get("head"), Mapping) else {}).get("sha") or "").strip().lower()
+    if not _SHA40_RE.fullmatch(expected_head.strip().lower()) or live_head != expected_head.strip().lower():
+        return False, "live_head_mismatch"
+    files_ok, files_err = _check_live_files_data_only(live_pr_files)
+    if not files_ok:
+        return False, f"not_data_only:{files_err}"
+    if post_comment_fn is not None:
+        post_comment_fn(comment_body)
+    else:
+        http_fn(
+            "POST",
+            f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments",
+            token.strip(),
+            payload={"body": comment_body},
+        )
+    http_fn(
+        "PATCH",
+        f"https://api.github.com/repos/{repo}/pulls/{pr_number}",
+        token.strip(),
+        payload={"state": "closed"},
+    )
+    return True, f"closed:{classification}"
+
+
 def _classify_gate_pipeline_state(report: Mapping[str, Any], *, res: Mapping[str, Any]) -> str:
     preds = report.get("predicates") or {}
     reasons = [str(r) for r in (report.get("rejection_reasons") or [])]

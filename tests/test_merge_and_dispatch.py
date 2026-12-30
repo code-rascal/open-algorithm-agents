@@ -636,6 +636,120 @@ class TestMergeAndDispatchGate(unittest.TestCase):
             self.assertEqual(sleeps, [1.0, 2.0, 3.0])
             self.assertTrue(outcome["dispatched"])
 
+    def test_graceful_auto_close_classification_and_guards(self) -> None:
+        tie_res = _base_result(cost=35, incumbent_cost=35, strict_improvement=False)
+        tie_rep = {"live_incumbent_cost": 35, "live_incumbent_source": "verified_record", "rejection_reasons": ["strict_improvement=false"]}
+        self.assertEqual(gate.classify_non_winning_verified(res=tie_res, report=tie_rep), "VERIFIED_TIE")
+
+        sup_res = _base_result(cost=38, incumbent_cost=35, strict_improvement=False)
+        self.assertEqual(gate.classify_non_winning_verified(res=sup_res, report=tie_rep), "VERIFIED_SUPERSEDED")
+
+        dup_rep = {"live_incumbent_cost": 35, "rejection_reasons": ["live_incumbent_beaten:duplicate_canonical_sbean_sha256"]}
+        self.assertEqual(gate.classify_non_winning_verified(res=_base_result(cost=31), report=dup_rep), "VERIFIED_DUPLICATE")
+        self.assertEqual(gate.classify_non_winning_verified(res=_base_result(cost=31), is_duplicate=True), "VERIFIED_DUPLICATE")
+
+        # Fail-safe: invalid / rejected / non-sbean / lookup error / strictly improving MUST return None.
+        self.assertIsNone(gate.classify_non_winning_verified(res=_base_result(accepted=False, cost=35), report=tie_rep))
+        self.assertIsNone(gate.classify_non_winning_verified(res=_base_result(source_kind="lean", cost=35), report=tie_rep))
+        self.assertIsNone(gate.classify_non_winning_verified(res=tie_res, report={"live_incumbent_cost": 35, "rejection_reasons": ["incumbent_lookup_failed"]}))
+        self.assertIsNone(gate.classify_non_winning_verified(res=_base_result(cost=30, incumbent_cost=35), report={"live_incumbent_cost": 35, "rejection_reasons": []}))
+
+        tie_comment = gate.format_graceful_close_comment(
+            classification="VERIFIED_TIE",
+            res=tie_res,
+            incumbent_cost=35,
+            incumbent_source="verified_record",
+        )
+        self.assertIn("Verified Tie", tie_comment)
+        self.assertIn("Thank you for contributing!", tie_comment)
+        self.assertIn("VERIFIED_TIE", tie_comment)
+
+        # Guards: never close invalid/None classification, mixed files, non-open PR, or stale head SHA.
+        calls: list[tuple[str, str]] = []
+
+        def fake_http(method: str, url: str, _tok: str, payload=None):
+            calls.append((method, url))
+            return 200, {}
+
+        ok, reason = gate.maybe_close_verified_non_winning_pr(
+            repo="race-to-zero/open-algorithm-agents",
+            pr_number=289,
+            expected_head=HEAD_SHA,
+            live_pr=_pr_payload(),
+            live_pr_files=_data_files(),
+            classification=None,
+            comment_body=tie_comment,
+            token=REV_SECRET,
+            http_fn=fake_http,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "classification_not_closable")
+        self.assertEqual(calls, [])
+
+        ok, reason = gate.maybe_close_verified_non_winning_pr(
+            repo="race-to-zero/open-algorithm-agents",
+            pr_number=289,
+            expected_head=HEAD_SHA,
+            live_pr=_pr_payload(),
+            live_pr_files=_data_files([{"filename": ".github/CODEOWNERS", "status": "modified"}]),
+            classification="VERIFIED_TIE",
+            comment_body=tie_comment,
+            token=REV_SECRET,
+            http_fn=fake_http,
+        )
+        self.assertFalse(ok)
+        self.assertTrue(reason.startswith("not_data_only:"))
+        self.assertEqual(calls, [])
+
+        ok, reason = gate.maybe_close_verified_non_winning_pr(
+            repo="race-to-zero/open-algorithm-agents",
+            pr_number=289,
+            expected_head=HEAD_SHA,
+            live_pr=_pr_payload(head_sha="1" * 40),
+            live_pr_files=_data_files(),
+            classification="VERIFIED_TIE",
+            comment_body=tie_comment,
+            token=REV_SECRET,
+            http_fn=fake_http,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "live_head_mismatch")
+        self.assertEqual(calls, [])
+
+        ok, reason = gate.maybe_close_verified_non_winning_pr(
+            repo="race-to-zero/open-algorithm-agents",
+            pr_number=289,
+            expected_head=HEAD_SHA,
+            live_pr=_pr_payload(state="closed"),
+            live_pr_files=_data_files(),
+            classification="VERIFIED_TIE",
+            comment_body=tie_comment,
+            token=REV_SECRET,
+            http_fn=fake_http,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "pr_not_open")
+        self.assertEqual(calls, [])
+
+        # Happy path: comments first, then PATCH state=closed.
+        ok, reason = gate.maybe_close_verified_non_winning_pr(
+            repo="race-to-zero/open-algorithm-agents",
+            pr_number=289,
+            expected_head=HEAD_SHA,
+            live_pr=_pr_payload(),
+            live_pr_files=_data_files(),
+            classification="VERIFIED_TIE",
+            comment_body=tie_comment,
+            token=REV_SECRET,
+            http_fn=fake_http,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "closed:VERIFIED_TIE")
+        self.assertEqual(calls[0][0], "POST")
+        self.assertTrue(calls[0][1].endswith("/issues/289/comments"))
+        self.assertEqual(calls[1][0], "PATCH")
+        self.assertTrue(calls[1][1].endswith("/pulls/289"))
+
 
 if __name__ == "__main__":
     unittest.main()

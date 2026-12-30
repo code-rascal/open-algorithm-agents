@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: race-to-zero/race-to-zero-engine
-          ref: a69537e4cbaf34d677a935302a3b6a2d937afe28
+          ref: 636b3be6d619ff017d3746f0fde16085d372b071
           path: verifier
           persist-credentials: false
 
@@ -191,3 +191,14 @@ jobs:
             --max-seconds 840 \
             --redispatch-if-remaining \
             --report-out publish-drain-report.json
+
+      - name: Cooldown-guarded post-drain AutoMod freshness recovery (non-blocking, isolated)
+        if: always() && steps.app_check.outputs.has_app == 'true'
+        continue-on-error: true
+        env:
+          FLAGSHIP_ACTIONS_TOKEN: ${{ steps.reviewer_token.outputs.token }}
+          ENGINE_ACTIONS_TOKEN: ${{ steps.engine_token.outputs.token }}
+          PYTHONPATH: verifier
+        run: |
+          set -euo pipefail
+          python3 -m tools.check_pipeline_freshness --post-publication --cooldown-seconds 300 || true

@@ -41,7 +41,7 @@ on:
       verifier_ref:
         description: "Exact 40-char lowercase hex commit SHA of race-to-zero/race-to-zero-engine verifier."
         required: true
-        default: "a69537e4cbaf34d677a935302a3b6a2d937afe28"
+        default: "636b3be6d619ff017d3746f0fde16085d372b071"
         type: string
 
 permissions:
@@ -190,7 +190,7 @@ jobs:
                       )
                   )
               # Pin workflow_run verification to the reviewed, CI-green race-to-zero-engine commit.
-              vref = "a69537e4cbaf34d677a935302a3b6a2d937afe28"
+              vref = "636b3be6d619ff017d3746f0fde16085d372b071"
               if not re.fullmatch(r"[0-9a-f]{40}", vref):
                   raise SystemExit(f"ERROR: invalid pinned verifier SHA {vref!r}")
 
@@ -541,18 +541,53 @@ jobs:
               "live_incumbent_source": res.get("incumbent_source"),
               "rejection_reasons": ["accepted=false"] if res.get("accepted") is not True else ["strict_improvement=false"],
           }
-          body = gate._format_verification_comment(
-              res=res,
-              signed=signed,
-              report=report,
-              issue_num=issue_num,
-              status_note="not enqueued (verification or strict improvement check not met)",
-          )
-          subprocess.run(
-              ["gh", "pr", "comment", os.environ["PR_NUMBER"], "--repo", os.environ["GITHUB_REPOSITORY_SLUG"], "--body", body],
-              check=True,
-              env={**os.environ, "GH_TOKEN": os.environ["GH_TOKEN"]},
-          )
+          closed = False
+          close_note = "not enqueued (verification or strict improvement check not met)"
+          repo_slug = os.environ["GITHUB_REPOSITORY_SLUG"]
+          pr_num = os.environ["PR_NUMBER"]
+          exp_head = os.environ["EXPECTED_HEAD_SHA"]
+          tok = os.environ["GH_TOKEN"]
+          if res.get("accepted") is True:
+              cls = gate.classify_non_winning_verified(res=res, report=report)
+              if cls in {"VERIFIED_TIE", "VERIFIED_SUPERSEDED", "VERIFIED_DUPLICATE"}:
+                  try:
+                      _, live_pr = gate._http_json("GET", f"https://api.github.com/repos/{repo_slug}/pulls/{pr_num}", tok)
+                      live_files = gate._fetch_pr_files(repo_slug, pr_num, tok, gate._http_json)
+                      grace_body = gate.format_graceful_close_comment(
+                          classification=cls,
+                          res=res,
+                          incumbent_cost=report.get("live_incumbent_cost"),
+                          incumbent_source=report.get("live_incumbent_source"),
+                      )
+                      closed, reason_c = gate.maybe_close_verified_non_winning_pr(
+                          repo=repo_slug,
+                          pr_number=pr_num,
+                          expected_head=exp_head,
+                          live_pr=live_pr if isinstance(live_pr, dict) else {},
+                          live_pr_files=live_files,
+                          classification=cls,
+                          comment_body=grace_body,
+                          token=tok,
+                          http_fn=gate._http_json,
+                      )
+                      print(f"Graceful close result for PR #{pr_num}: closed={closed} reason={reason_c}")
+                      if closed:
+                          close_note = f"closed gracefully ({cls.lower()})"
+                  except Exception as exc:
+                      print(f"WARNING: graceful close skipped for PR #{pr_num}: {exc}")
+          if not closed:
+              body = gate._format_verification_comment(
+                  res=res,
+                  signed=signed,
+                  report=report,
+                  issue_num=issue_num,
+                  status_note=close_note,
+              )
+              subprocess.run(
+                  ["gh", "pr", "comment", pr_num, "--repo", repo_slug, "--body", body],
+                  check=True,
+                  env={**os.environ, "GH_TOKEN": tok},
+              )
           PY
           if [ "$DECISION" = "reject_invalid" ]; then
             exit 1

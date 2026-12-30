@@ -730,10 +730,23 @@ def _process_single_ticket(
     # (closes the race window between back-to-back merges before competition-data updates!).
     if canon_sha in in_batch_hashes.get(case_key, set()):
         try:
-            _post_pr_comment(
-                f"### Race to Zero Publication Queue Notice\n"
-                f"- PR head SHA: `{head_sha}`\n"
-                f"- Publication status: `not merged (duplicate canonical_sbean_sha256 already accepted)`"
+            body = gate.format_graceful_close_comment(
+                classification="VERIFIED_DUPLICATE",
+                res=res,
+                incumbent_cost=in_batch_incumbents.get(case_key),
+                existing_record_note="already accepted in this queue/ledger",
+            )
+            gate.maybe_close_verified_non_winning_pr(
+                repo=repo,
+                pr_number=pr_num,
+                expected_head=head_sha,
+                live_pr=live_pr,
+                live_pr_files=live_pr_files,
+                classification="VERIFIED_DUPLICATE",
+                comment_body=body,
+                token=reviewer_token,
+                http_fn=http_fn,
+                post_comment_fn=_post_pr_comment,
             )
         except Exception:
             pass
@@ -742,11 +755,24 @@ def _process_single_ticket(
     batch_inc = in_batch_incumbents.get(case_key)
     if batch_inc is not None and cost >= batch_inc:
         try:
-            _post_pr_comment(
-                f"### Race to Zero Publication Queue Notice\n"
-                f"- PR head SHA: `{head_sha}`\n"
-                f"- Derived cost: `{cost}` (live/in-batch incumbent: `{batch_inc}`)\n"
-                f"- Publication status: `not merged (superseded by live incumbent)`"
+            cls = gate.classify_non_winning_verified(res=res, batch_incumbent=batch_inc)
+            body = gate.format_graceful_close_comment(
+                classification=cls or "VERIFIED_SUPERSEDED",
+                res=res,
+                incumbent_cost=batch_inc,
+                incumbent_source="live_incumbent",
+            )
+            gate.maybe_close_verified_non_winning_pr(
+                repo=repo,
+                pr_number=pr_num,
+                expected_head=head_sha,
+                live_pr=live_pr,
+                live_pr_files=live_pr_files,
+                classification=cls,
+                comment_body=body,
+                token=reviewer_token,
+                http_fn=http_fn,
+                post_comment_fn=_post_pr_comment,
             )
         except Exception:
             pass
@@ -776,16 +802,43 @@ def _process_single_ticket(
         else:
             tstate = "INVALID"
         issue_num = rpv.lookup_research_issue_number(verifier_root, rid, sver, cid)
+        cls = (
+            gate.classify_non_winning_verified(res=res, report=report, is_duplicate=(tstate == "DUPLICATE"))
+            if tstate in {"DUPLICATE", "SUPERSEDED"}
+            else None
+        )
         try:
-            _post_pr_comment(
-                gate._format_verification_comment(
+            if cls is not None:
+                body = gate.format_graceful_close_comment(
+                    classification=cls,
                     res=res,
-                    signed=signed,
-                    report=report,
-                    issue_num=issue_num,
-                    status_note=f"not merged ({tstate.lower()})",
+                    incumbent_cost=report.get("live_incumbent_cost")
+                    if report.get("live_incumbent_cost") is not None
+                    else res.get("incumbent_cost"),
+                    incumbent_source=report.get("live_incumbent_source") or res.get("incumbent_source"),
                 )
-            )
+                gate.maybe_close_verified_non_winning_pr(
+                    repo=repo,
+                    pr_number=pr_num,
+                    expected_head=head_sha,
+                    live_pr=live_pr,
+                    live_pr_files=live_pr_files,
+                    classification=cls,
+                    comment_body=body,
+                    token=reviewer_token,
+                    http_fn=http_fn,
+                    post_comment_fn=_post_pr_comment,
+                )
+            else:
+                _post_pr_comment(
+                    gate._format_verification_comment(
+                        res=res,
+                        signed=signed,
+                        report=report,
+                        issue_num=issue_num,
+                        status_note=f"not merged ({tstate.lower()})",
+                    )
+                )
         except Exception:
             pass
         return tstate, _make_processed_record(ticket, terminal_state=tstate, reason=joined[:280]), None
