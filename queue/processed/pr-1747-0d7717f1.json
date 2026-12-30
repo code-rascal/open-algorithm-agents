@@ -1,0 +1,18 @@
+{
+  "canonical_sbean_sha256": "2c77b8643b058e3f6848395bf2902764f3a6de9f5e371cfe6f6df6dfeae27fbd",
+  "case_id": "ML010-2",
+  "cost": 79,
+  "dispatch_http_status": 204,
+  "merge_commit_sha": "e599fd9b6e239bfcc9cf9c35e8973536555cf5dd",
+  "owner_handle": "thy-xin",
+  "owner_id": 50267692,
+  "pr_head_sha": "0d7717f12c7a13a79968ae79265fb7e77b20ab17",
+  "pr_number": 1747,
+  "processed_at": "2026-12-30T13:47:52Z",
+  "race_id": "ML010",
+  "reason": "approved_merged_dispatched",
+  "schema_version": "rtz-publish-queue-processed-v1",
+  "spec_version": 1,
+  "submission_id": "ml010-v1-case2-opt-79",
+  "terminal_state": "PUBLISHED"
+}
