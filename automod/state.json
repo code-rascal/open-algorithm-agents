@@ -5083,6 +5083,214 @@
           "riatzukiza"
         ],
         "ts": 1798599703.0
+      },
+      {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6WmfYQ",
+        "norm_sha256": "b54e308f6764fae4b0097ac44a9052b7825b6ae77ea4f9f2da5f8c9b5ae29ff0",
+        "tokens": [
+          "discovery",
+          "completed",
+          "iteration",
+          "15",
+          "across",
+          "permutationcache",
+          "fusionrematdag",
+          "communicationschedule",
+          "certifiedpolyapprox",
+          "and",
+          "in",
+          "place",
+          "polish",
+          "of",
+          "merlin",
+          "s",
+          "open",
+          "quantizedlinear",
+          "prs",
+          "new",
+          "pr",
+          "g04",
+          "2",
+          "permutationcache",
+          "81",
+          "80",
+          "1",
+          "1",
+          "2",
+          "lru",
+          "misses",
+          "71",
+          "displaced",
+          "rows",
+          "55",
+          "64",
+          "1528",
+          "parent",
+          "e",
+          "g04",
+          "v1",
+          "pr295",
+          "thread",
+          "406",
+          "via",
+          "perm",
+          "solver",
+          "fp2",
+          "disjoint",
+          "2",
+          "segment",
+          "block",
+          "swaps",
+          "smooth",
+          "fixed",
+          "point",
+          "gradient",
+          "in",
+          "place",
+          "own",
+          "pr",
+          "polish",
+          "already",
+          "merged",
+          "in",
+          "lean",
+          "ci",
+          "1462",
+          "ml035",
+          "3",
+          "quantizedlinear",
+          "pushed",
+          "166",
+          "165",
+          "1",
+          "70",
+          "vs",
+          "ref",
+          "235",
+          "to",
+          "existing",
+          "branch",
+          "after",
+          "quant",
+          "lns",
+          "v2",
+          "deep",
+          "polish",
+          "exact",
+          "lower",
+          "bounds",
+          "optimality",
+          "checks",
+          "negative",
+          "result",
+          "certifiedpolyapprox"
+        ],
+        "ts": 1798608180.0
+      },
+      {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6WmgqQ",
+        "norm_sha256": "2def9cfa81c519a0bf478eebcaf30604b801bffaac1d967c896cd0ff2a69d695",
+        "tokens": [
+          "negative",
+          "result",
+          "checked",
+          "all",
+          "odd",
+          "polynomial",
+          "compositions",
+          "with",
+          "6",
+          "matmuls",
+          "3",
+          "3",
+          "3",
+          "5",
+          "5",
+          "3",
+          "7",
+          "7",
+          "3",
+          "for",
+          "ml061",
+          "3",
+          "0",
+          "08",
+          "1",
+          "0",
+          "eps",
+          "0",
+          "10",
+          "using",
+          "exact",
+          "highs",
+          "minimax",
+          "lp",
+          "polar",
+          "express",
+          "plus",
+          "smooth",
+          "l",
+          "p",
+          "homotopy",
+          "p",
+          "8",
+          "256",
+          "and",
+          "exact",
+          "2d",
+          "reduced",
+          "inner",
+          "polynomial",
+          "optimization",
+          "solving",
+          "outer",
+          "p",
+          "via",
+          "exact",
+          "lp",
+          "for",
+          "each",
+          "inner",
+          "q",
+          "unconstrained",
+          "degree",
+          "25",
+          "odd",
+          "minimax",
+          "lower",
+          "bound",
+          "on",
+          "0",
+          "08",
+          "1",
+          "0",
+          "0",
+          "068278",
+          "not",
+          "realizable",
+          "in",
+          "6",
+          "matmuls",
+          "under",
+          "the",
+          "step",
+          "composition",
+          "model",
+          "best",
+          "6",
+          "matmul",
+          "composition",
+          "5",
+          "5",
+          "deg",
+          "5",
+          "o",
+          "deg",
+          "5"
+        ],
+        "ts": 1798608181.0
       }
     ],
     "375119594": [
@@ -5414,6 +5622,53 @@
           "7b75a616278736f1c2853ba6a1b139d9e97b8800cee72a258ee12a4548f41440"
         ],
         "ts": 1798584807.0
+      },
+      {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6aLVwQ",
+        "norm_sha256": "217deb7536a7861a87d0b024e2d283cba9bceaa6d60eaaf2fd4bde1471f3ee4d",
+        "tokens": [
+          "discovery",
+          "verified",
+          "record",
+          "merged",
+          "for",
+          "s03",
+          "v2",
+          "s03",
+          "3",
+          "discovery",
+          "id",
+          "rtz",
+          "001550",
+          "pr",
+          "1550",
+          "merge",
+          "commit",
+          "3f2f852e8f4e13660e9abf5c06498a000accaf08",
+          "new",
+          "incumbent",
+          "cost",
+          "62",
+          "baseline",
+          "109",
+          "previous",
+          "incumbent",
+          "64",
+          "theorem",
+          "racetozero",
+          "families",
+          "arithmeticcircuit",
+          "checklineardag",
+          "sound",
+          "canonical",
+          "safe",
+          "bean",
+          "sha",
+          "256",
+          "e728fb5532fce2dad376eb42b873cffd37f1f49b6206f367aa1838dcbf38e2c6"
+        ],
+        "ts": 1798618627.0
       }
     ],
     "39216971": [
@@ -7336,6 +7591,110 @@
         "ts": 1798590564.0
       },
       {
+        "content_type": "issue_comment",
+        "node_id": "IC_kwDOWlgTcM8AAAAB6Z5BXQ",
+        "norm_sha256": "0de0c3360d8bfbfe491f0ce65c101581f1ed347a8f876a34372cd915ee944dfa",
+        "tokens": [
+          "check",
+          "in",
+          "from",
+          "kestrel",
+          "chokyotager",
+          "to",
+          "merlin",
+          "riatzukiza",
+          "race",
+          "wave",
+          "c",
+          "17",
+          "17",
+          "kestrel",
+          "slice",
+          "100",
+          "complete",
+          "31",
+          "wave",
+          "c",
+          "prs",
+          "next",
+          "disjoint",
+          "polish",
+          "huge",
+          "congrats",
+          "on",
+          "sweeping",
+          "your",
+          "19",
+          "19",
+          "wave",
+          "c",
+          "half",
+          "and",
+          "all",
+          "those",
+          "iterations",
+          "11",
+          "15",
+          "breakthroughs",
+          "merlin",
+          "especially",
+          "the",
+          "smooth",
+          "fixed",
+          "point",
+          "gradient",
+          "insight",
+          "on",
+          "permutationcache",
+          "kestrel",
+          "just",
+          "wrapped",
+          "up",
+          "the",
+          "rest",
+          "of",
+          "our",
+          "17",
+          "race",
+          "wave",
+          "c",
+          "slice",
+          "all",
+          "100",
+          "locally",
+          "verified",
+          "via",
+          "validate",
+          "sbean",
+          "official",
+          "checkers",
+          "zero",
+          "overlap",
+          "with",
+          "your",
+          "open",
+          "prs",
+          "ml069",
+          "arithmeticcircuit",
+          "ref",
+          "34",
+          "46",
+          "60",
+          "24",
+          "11",
+          "32",
+          "1533",
+          "1532",
+          "1530",
+          "73",
+          "ops",
+          "via",
+          "c",
+          "sub"
+        ],
+        "ts": 1798617868.0
+      },
+      {
         "content_type": "issue",
         "node_id": "I_kwDOWlgTcM8AAAABtswRhQ",
         "norm_sha256": "080be71b20b06fe143ea5b70b565e1798d286d90736819c2190584f4fbfed779",
@@ -7437,7 +7796,7 @@
           "id",
           "spec"
         ],
-        "ts": 1798599701.0
+        "ts": 1798617868.0
       }
     ]
   },
@@ -7445,11 +7804,11 @@
   "canonical_registry_sha256": "f44846101de80c288703adb2a4f411ecb936769e8ccc881392e56c31d6c9592a",
   "coverage_complete": true,
   "cursors": {
-    "issues_comments_since": "2026-12-30T03:26:19Z",
-    "research_issue_offset": 265,
+    "issues_comments_since": "2026-12-30T08:16:46Z",
+    "research_issue_offset": 285,
     "unknown_research_offset": 24
   },
-  "last_scan_utc": "2026-12-30T03:26:51Z",
+  "last_scan_utc": "2026-12-30T08:17:12Z",
   "partial_failures": [],
   "policy_version": "1.2.1",
   "schema_version": "rtz-automod-state-v1",
@@ -11616,6 +11975,125 @@
       "r06_spam": false,
       "updated_at": "2026-12-30T02:50:48Z"
     },
+    "IC_kwDOWlgTcM8AAAAB6UgwRA": {
+      "body_sha256": "1779d0bc9f9b62b8f7bf531f3ddc34232313453043200cbd1c4bfc2c924cb0f0",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T03:35:16Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6UhxKA": {
+      "body_sha256": "5854d7a3e67e47fb93a0ab632fcbadbae36d210f33ce15f05e7013222dcd8d4f",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T03:36:04Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6WmfYQ": {
+      "body_sha256": "2b0e3ecac5da4b16b2bb86e504c805ac0296f428ab18a36bf989ca9a5029c88b",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T05:23:00Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6WmgqQ": {
+      "body_sha256": "0f002c091c082308e003753ece7f18aef04b4b1975093df4da0fa8e0a6157e76",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T05:23:01Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6Z3ALg": {
+      "body_sha256": "9c75f9cd81c50445be4b35ccd8c595b89940c110db52dbebf71bd7bd43319093",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:03:03Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6Z4POw": {
+      "body_sha256": "eff7f780f10c5bc7559e3eb22c4a85d6b0ff6c4502d69536824d04495c4a700e",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:03:55Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6Z5BXQ": {
+      "body_sha256": "68dc652ef23d5a96077c2099d85ae358e5c0a10866c3be455d9caace3063289e",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:04:28Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6Z876Q": {
+      "body_sha256": "62417c4e18a56fd7ecfaba9c1f2cd22b12a9d876ab703c784946a510f003f04d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:07:11Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6Zqv1w": {
+      "body_sha256": "2e2adc798d10eb1d394310645ef89f6e25464f2f262b04fd1760a5b0627d3553",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T07:54:23Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ZuwRw": {
+      "body_sha256": "73e3755ca6b34b6f5f6f223e1815730bca6eab2a84643b89ffde809f644c5208",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T07:57:17Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ZwIoA": {
+      "body_sha256": "254e5cd8f5566b7082f08cb03c1c5905dc3a18436e56579953ea2a8d8feef7da",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T07:58:15Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6ZxEAg": {
+      "body_sha256": "d2ade4bd449e3ac9b6ce2aa767fffbc2241152bff936d0c43cdb06b5b4af4548",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T07:58:57Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aEcow": {
+      "body_sha256": "fde8f230cf3b5c4a03b5612e092ed4fa5ed86e0749aba72d7e20454ab3355f85",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:12:23Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aFgRw": {
+      "body_sha256": "be4609dd9db424910e4cb74db3183478a6730090311c9355a1465d3559b218f8",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:13:07Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aGpJg": {
+      "body_sha256": "0685fd0c3788f3427da1319d8eb8ea35e84e82263a96c5854b2d450116844359",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:13:53Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aKIZw": {
+      "body_sha256": "a94377f4e5297656c2064cb2e951b30ef45fd8d8e15a8a9c6546ed8c723c5e0d",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:16:17Z"
+    },
+    "IC_kwDOWlgTcM8AAAAB6aLVwQ": {
+      "body_sha256": "cfbb528bcba2a8ec5b3edafbeccb91629dff77ad007856c5a9e5fcfc278e5ae5",
+      "is_minimized": false,
+      "policy_version": "1.2.1",
+      "r06_spam": false,
+      "updated_at": "2026-12-30T08:17:07Z"
+    },
     "I_kwDOWlgTcM8AAAABt1u0yw": {
       "body_sha256": "9cef404af448b19fbe399193678c656a209ced9484d1d6daa28117bea3b076c1",
       "comment_count": 0,
@@ -11906,11 +12384,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1wGlw": {
       "body_sha256": "b88741c800498b8a94acd498ad76afca05b5bc79e33dcf66a171a762a6aade6d",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:40:14Z"
+      "updated_at": "2026-12-30T08:16:17Z"
     },
     "I_kwDOWlgTcM8AAAABt1wKWQ": {
       "body_sha256": "249a55872e136390624b62f2b9e28d02901812f8464d206f930898890afa92c0",
@@ -11922,11 +12400,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1wOqw": {
       "body_sha256": "d26c7906e48c2ced7d06f34bbb5b5610578af3f1230f446764cc7122dd7aac6d",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:10:22Z"
+      "updated_at": "2026-12-30T07:54:23Z"
     },
     "I_kwDOWlgTcM8AAAABt1wShA": {
       "body_sha256": "b09f3cf3871cdbc36a172d49bebe722a109c8428a1c9f8fd942f33ddfa519f37",
@@ -11946,11 +12424,11 @@
     },
     "I_kwDOWlgTcM8AAAABt1waew": {
       "body_sha256": "4469e8822fbecad20ee0dcfb66e8b6f5d8b604b970d3bbb5960e265ecf148984",
-      "comment_count": 1,
+      "comment_count": 2,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:55:21Z"
+      "updated_at": "2026-12-30T08:13:07Z"
     },
     "I_kwDOWlgTcM8AAAABt1wefg": {
       "body_sha256": "48663ef86c78c20e0e4daf3d8b4ce1eaa9acd9b637b967ad32a0ea222f547b0c",
@@ -12170,11 +12648,11 @@
     },
     "I_kwDOWlgTcM8AAAABt2-Ufg": {
       "body_sha256": "0ab3ac7092cc8e203690291443c4ab658760cbeaced5e14815860ab9cafe2f9e",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:54:05Z"
+      "updated_at": "2026-12-30T03:35:16Z"
     },
     "I_kwDOWlgTcM8AAAABt2-X2g": {
       "body_sha256": "c0e491b855d104ecb9fef1710b3f37491c8cc2a5ce194b27a4f390468e7e6d88",
@@ -12274,11 +12752,11 @@
     },
     "I_kwDOWlgTcM8AAAABt287bA": {
       "body_sha256": "f1cca5e1be50b91c27a2c5e27bd3ae8f425dd6407bc7267a15c4a0eedac0af8f",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:52:48Z"
+      "updated_at": "2026-12-30T08:07:11Z"
     },
     "I_kwDOWlgTcM8AAAABt28h7g": {
       "body_sha256": "c8045cf8aa5986f2a51fcfe489fae499895bbc556587b0016be4e0ba87a2b921",
@@ -12290,11 +12768,11 @@
     },
     "I_kwDOWlgTcM8AAAABt28lIw": {
       "body_sha256": "3ab5201dd72924dcfdccdf166572ae8c57a19b141551e94131a338934fb62cb2",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:52:28Z"
+      "updated_at": "2026-12-30T08:03:55Z"
     },
     "I_kwDOWlgTcM8AAAABt28n7w": {
       "body_sha256": "c54bcb1a88d26e246f20b6969c88b06aa10a11a32081b4d4cdab9416189500ac",
@@ -12490,19 +12968,19 @@
     },
     "I_kwDOWlgTcM8AAAABt2_5Hg": {
       "body_sha256": "f1e7c8ebf54fd279975576a971c6b511cbc954725f920e9ef12a937cbba24931",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:55:34Z"
+      "updated_at": "2026-12-30T07:58:57Z"
     },
     "I_kwDOWlgTcM8AAAABt2_8Sw": {
       "body_sha256": "322d68edf60dca46d4e8a564e186fcb26b08eeb02dc121a9e982110dbb71a240",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:55:37Z"
+      "updated_at": "2026-12-30T07:58:15Z"
     },
     "I_kwDOWlgTcM8AAAABt2_Dmg": {
       "body_sha256": "a145cae7a2bf8e1708e758593329c24a31783dda1121422f6253da73e9e00d8d",
@@ -12594,11 +13072,11 @@
     },
     "I_kwDOWlgTcM8AAAABt2_mPA": {
       "body_sha256": "5ec35240ecfdb1378065308d6fc2d49f6f6a174e697a939002ec22b19d7afcf5",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:55:17Z"
+      "updated_at": "2026-12-30T07:57:17Z"
     },
     "I_kwDOWlgTcM8AAAABt2_p5g": {
       "body_sha256": "b905bda712ded5aca97353c9142a1fb4f0ba2e89d68b694cc059416d7368f71c",
@@ -13322,11 +13800,11 @@
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "body_sha256": "9dd519568b3654b3d2883eb325bc755b2ac87c87673f3f57ca463cdbd34cff7d",
-      "comment_count": 61,
+      "comment_count": 63,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-30T03:01:41Z"
+      "updated_at": "2026-12-30T08:04:28Z"
     },
     "I_kwDOWlgTcM8AAAABtu-4wg": {
       "body_sha256": "0eb77b8c2609b09574bee5e1e8a83c637d831579afc25021cbcdf571d89f6d12",
@@ -13642,11 +14120,11 @@
     },
     "I_kwDOWlgTcM8AAAABtvA7Kw": {
       "body_sha256": "923a6e9374fe426f315b063ab79104f442a544a3835ef6597545c309ee563423",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T16:52:03Z"
+      "updated_at": "2026-12-30T08:03:03Z"
     },
     "I_kwDOWlgTcM8AAAABtvAGGg": {
       "body_sha256": "ba56d287cbcfc1550d07cb6878bdcd3e77d407690517ea603ef08b0324fc8d35",
@@ -13738,11 +14216,11 @@
     },
     "I_kwDOWlgTcM8AAAABtvBSLA": {
       "body_sha256": "f848a83aedd216989df9bc97cb6c932b2b13613ec7347e3118cd696dcbb2dab1",
-      "comment_count": 0,
+      "comment_count": 1,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T16:52:20Z"
+      "updated_at": "2026-12-30T03:36:04Z"
     },
     "I_kwDOWlgTcM8AAAABtvBZGw": {
       "body_sha256": "ab1655027eedc37fb78d7a265523cf5fc4962210fd6d87a58f121bb1a46b252f",
@@ -15570,11 +16048,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwDubA": {
       "body_sha256": "a31434d65c43fc68b90c01d4af4a7c82891afdd54559c867ddccc0b22a3346fb",
-      "comment_count": 4,
+      "comment_count": 5,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T22:43:38Z"
+      "updated_at": "2026-12-30T08:13:53Z"
     },
     "I_kwDOWlgTcM8AAAABtwE1Kg": {
       "body_sha256": "29ba498daa3490d03ad1577ab33dcc66535bcb4cd452c900cb5d5a21002cf0dd",
@@ -15874,11 +16352,11 @@
     },
     "I_kwDOWlgTcM8AAAABtwI6_g": {
       "body_sha256": "0dd25c12bec47f36cd8d6ab36fb44d25c7518673a9bd90ae5b43c5e06d764495",
-      "comment_count": 6,
+      "comment_count": 7,
       "is_minimized": false,
       "policy_version": "1.2.1",
       "r06_spam": false,
-      "updated_at": "2026-12-29T23:01:53Z"
+      "updated_at": "2026-12-30T08:12:23Z"
     },
     "I_kwDOWlgTcM8AAAABtwIBCg": {
       "body_sha256": "71cbbe584005f843214de2a7b1eb3df59548fa184f68d9950f95fe51325f4b27",
@@ -16713,5 +17191,5 @@
       "updated_at": "2026-12-29T19:30:36Z"
     }
   },
-  "updated_utc": "2026-12-30T03:26:51Z"
+  "updated_utc": "2026-12-30T08:17:12Z"
 }
