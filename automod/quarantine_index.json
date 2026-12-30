@@ -6981,23 +6981,32 @@
       "would_enforce_decision": "ALLOW"
     },
     "IC_kwDOWlgTcM8AAAAB6hYn9g": {
-      "active": true,
+      "active": false,
       "body_sha256": "582fecb5180779dee1d0b80360e1b7250b2c0af22912b399bd285de510582c90",
       "confidence": "high",
       "content_node_id": "IC_kwDOWlgTcM8AAAAB6hYn9g",
       "content_type": "issue_comment",
-      "decision": "FLAG",
+      "decision": "ALLOW",
       "escalate_to_maintainers": false,
-      "exclude_from_agent_ingestion": true,
-      "exclude_from_website": true,
-      "pending_publication_reconcile": true,
+      "exclude_from_agent_ingestion": false,
+      "exclude_from_website": false,
+      "original_decision": "FLAG",
+      "original_rule_ids": [
+        "R05"
+      ],
+      "original_would_enforce_decision": "QUARANTINE",
+      "pending_publication_reconcile": false,
       "pending_since_utc": "2026-12-30T13:24:10Z",
       "reconcile_attempts": 1,
+      "recovered_ledger_sha256": "d742004dd3cfbc9847db38c75953d98ee6633764893a471e22e89fc085ed8c4b",
+      "recovered_policy_version": "1.2.2",
+      "recovered_utc": "2026-12-30T13:28:05Z",
+      "recovery_reason": "ledger_publication_reconciled",
       "rule_ids": [
         "R05"
       ],
       "updated_at": "2026-12-30T13:23:38Z",
-      "would_enforce_decision": "QUARANTINE"
+      "would_enforce_decision": "ALLOW"
     },
     "I_kwDOWlgTcM8AAAABtswRhQ": {
       "active": false,
@@ -7842,5 +7851,5 @@
   },
   "repository_id": 1515721584,
   "schema_version": "rtz-automod-quarantine-v1",
-  "updated_utc": "2026-12-30T13:24:10Z"
+  "updated_utc": "2026-12-30T13:28:05Z"
 }
