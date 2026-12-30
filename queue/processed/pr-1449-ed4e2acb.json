@@ -1,0 +1,18 @@
+{
+  "canonical_sbean_sha256": "448290ae78bbd526c424fbcc3a8ff2ab6eb477ba2607662ee78aa679360e8145",
+  "case_id": "ML022-3",
+  "cost": 94,
+  "dispatch_http_status": 204,
+  "merge_commit_sha": "f165dbc838b72a1562863bd8e5a8ac603469e204",
+  "owner_handle": "Chokyotager",
+  "owner_id": 39216971,
+  "pr_head_sha": "ed4e2acba11c90f04c9dc6c308348faceb0bf64b",
+  "pr_number": 1449,
+  "processed_at": "2026-12-30T11:22:30Z",
+  "race_id": "ML022",
+  "reason": "approved_merged_dispatched",
+  "schema_version": "rtz-publish-queue-processed-v1",
+  "spec_version": 1,
+  "submission_id": "ml022-v1-case3-opt-94",
+  "terminal_state": "PUBLISHED"
+}
