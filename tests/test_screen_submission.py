@@ -1581,6 +1581,56 @@ class TestScreenSubmission(unittest.TestCase):
         self.assertTrue(res_cl13.ok, res_cl13.errors)
         self.assertEqual(res_cl13.race_id, "CL13")
 
+        # AD01 / SP01 P1 GraphElimination race IDs accepted.
+        for ge_rid, ge_case, ge_mode in (("AD01", "AD01-1", "jacobian"), ("SP01", "SP01-1", "fill_in")):
+            ge_sbean = (
+                f"#@sbean version=2\n#@kind alg\n#@race {ge_rid}\n#@spec_version 1\n"
+                f"#@case {ge_case}\n#@parent baseline\nalg ge_test {{\n"
+                f"  graph_elim main(mode: {ge_mode}) {{ order [0, 1, 2]; }}\n}}\n"
+            ).encode("utf-8")
+            m_ge = _make_metadata(
+                race_id=ge_rid, spec_version=1, submission_id=f"sub-{ge_rid.lower()}-001",
+                case_id=ge_case, candidate_bytes=ge_sbean,
+            )
+            res_ge = screener.screen_pr_files([
+                screener.PRFileEntry(f"submissions/{ge_rid}/v1/sub-{ge_rid.lower()}-001/candidate.sbean", content_bytes=ge_sbean),
+                screener.PRFileEntry(f"submissions/{ge_rid}/v1/sub-{ge_rid.lower()}-001/metadata.json", content_bytes=_json_bytes(m_ge)),
+            ])
+            self.assertTrue(res_ge.ok, res_ge.errors)
+
+        # Declarative comm_comp_schedule exec(...) accepted; arbitrary exec still rejected.
+        cc_ok = (
+            b"#@sbean version=2\n#@kind alg\n#@race ML084\n#@spec_version 1\n"
+            b"#@case ML084-1\n#@parent baseline\nalg cc_ok {\n"
+            b"  comm_comp_schedule main(ranks: 3, chunks: 6, tasks: 6) {\n"
+            b"    send(0 -> 1, chunk: 0, start: 0, dur: 3);\n"
+            b"    exec(rank: 0, task: 0, start: 0, dur: 4);\n"
+            b"  }\n}\n"
+        )
+        m_cc = _make_metadata(
+            race_id="ML084", spec_version=1, submission_id="sub-ml084-001",
+            case_id="ML084-1", candidate_bytes=cc_ok,
+        )
+        res_cc = screener.screen_pr_files([
+            screener.PRFileEntry("submissions/ML084/v1/sub-ml084-001/candidate.sbean", content_bytes=cc_ok),
+            screener.PRFileEntry("submissions/ML084/v1/sub-ml084-001/metadata.json", content_bytes=_json_bytes(m_cc)),
+        ])
+        self.assertTrue(res_cc.ok, res_cc.errors)
+
+        for label, bad_cc in (
+            ("non_comm_comp_exec", b"#@sbean version=2\n#@kind alg\n#@race ML084\n#@spec_version 1\n#@case ML084-1\n#@parent baseline\nalg bad {\n  exec(rank: 0, task: 0, start: 0, dur: 4);\n}\n"),
+            ("python_exec_in_comm_comp", b"#@sbean version=2\n#@kind alg\n#@race ML084\n#@spec_version 1\n#@case ML084-1\n#@parent baseline\nalg bad {\n  comm_comp_schedule main(ranks: 3, chunks: 6, tasks: 6) {\n    exec(\"id\");\n  }\n}\n"),
+        ):
+            m_bcc = _make_metadata(
+                race_id="ML084", spec_version=1, submission_id="sub-ml084-bad",
+                case_id="ML084-1", candidate_bytes=bad_cc,
+            )
+            res_bcc = screener.screen_pr_files([
+                screener.PRFileEntry("submissions/ML084/v1/sub-ml084-bad/candidate.sbean", content_bytes=bad_cc),
+                screener.PRFileEntry("submissions/ML084/v1/sub-ml084-bad/metadata.json", content_bytes=_json_bytes(m_bcc)),
+            ])
+            self.assertFalse(res_bcc.ok, f"Expected rejection for {label}")
+
         for bad_rid in ("CL999", "cl13", "AB1", "OPT-01"):
             m_bad = _make_metadata(
                 race_id=bad_rid,

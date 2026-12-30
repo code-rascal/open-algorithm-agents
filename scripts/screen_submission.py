@@ -58,7 +58,7 @@ MAX_ARRAY_LENGTH = 256
 MAX_STRING_LENGTH = 2048
 MAX_INT_ABS = 10**18
 
-ALGORITHM_RACE_RE = re.compile(r"^(?:[A-Z][0-9]{2}|CL[0-9]{2}|ML[0-9]{3})$")
+ALGORITHM_RACE_RE = re.compile(r"^(?:[A-Z][0-9]{2}|(?:CL|AD|SP)[0-9]{2}|ML[0-9]{3})$")
 OPTIMIZER_RACE_RE = re.compile(r"^OPT-[A-Z0-9][A-Z0-9-]{0,15}$")
 # Backward-compatible alias.
 OPTIMISER_RACE_RE = OPTIMIZER_RACE_RE
@@ -244,6 +244,10 @@ _SBEAN_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 _SBEAN_HEADER_VERSION_RE = re.compile(r"^#@sbean version=(1|2)$")
+_COMM_COMP_DECL_RE = re.compile(r"^\s*comm_comp_schedule\s+[A-Za-z_][A-Za-z0-9_]*\s*\(", re.MULTILINE)
+_COMM_COMP_EXEC_LINE_RE = re.compile(
+    r"^\s*exec\(\s*rank:\s*\d{1,4}\s*,\s*task:\s*\d{1,4}\s*,\s*start:\s*\d{1,6}\s*,\s*dur:\s*\d{1,6}\s*\)\s*;\s*$"
+)
 _SBEAN_KIND_HEADER_RE = re.compile(r"^#@kind\s+([A-Za-z0-9_-]{1,32})$")
 _SBEAN_CASE_HEADER_RE = re.compile(r"^#@case\s+([A-Za-z0-9][A-Za-z0-9._-]{0,63})$")
 _ALLOWED_SBEAN_KINDS_V1: frozenset[str] = frozenset({"bean", "cbean"})
@@ -471,7 +475,7 @@ def _validate_metadata(
     if race_id != path_race:
         errors.append(f"metadata.json: race_id {race_id!r} does not match path race {path_race!r}.")
     if not isinstance(race_id, str) or not ALGORITHM_RACE_RE.fullmatch(race_id):
-        errors.append(f"metadata.json: race_id must match ^(?:[A-Z][0-9]{{2}}|CL[0-9]{{2}}|ML[0-9]{{3}})$, got {race_id!r}.")
+        errors.append(f"metadata.json: race_id must match ^(?:[A-Z][0-9]{{2}}|(?:CL|AD|SP)[0-9]{{2}}|ML[0-9]{{3}})$, got {race_id!r}.")
 
     meta_case_id = meta.get("case_id")
     if meta_case_id is not None and (not isinstance(meta_case_id, str) or not _CASE_ID_RE.fullmatch(meta_case_id)):
@@ -658,7 +662,15 @@ def _validate_candidate_payload(
     elif first_body_line[0] in ("{", "["):
         errors.append("candidate.sbean: raw JSON disguised as .sbean is strictly rejected.")
 
-    m = _SBEAN_FORBIDDEN_RE.search(text)
+    scan_text = text
+    if sbean_version == 2 and sbean_kind == "alg" and _COMM_COMP_DECL_RE.search(text):
+        # Narrowly exclude declarative `comm_comp_schedule` `exec(rank: ..., task: ..., start: ..., dur: ...);`
+        # events so arbitrary `exec` tokens remain strictly rejected everywhere else.
+        scan_text = "\n".join(
+            "" if _COMM_COMP_EXEC_LINE_RE.fullmatch(ln) else ln
+            for ln in lines
+        )
+    m = _SBEAN_FORBIDDEN_RE.search(scan_text)
     if m:
         errors.append(f"candidate.sbean: forbidden unsafe token {m.group(0)!r} rejected.")
 
@@ -737,7 +749,7 @@ def screen_pr_files(
         _, race_seg, ver_seg, sub_id_seg, fname = parts
 
         if not ALGORITHM_RACE_RE.fullmatch(race_seg):
-            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^(?:[A-Z][0-9]{{2}}|CL[0-9]{{2}}|ML[0-9]{{3}})$).")
+            errors.append(f"{norm_path}: invalid race segment {race_seg!r} (expected ^(?:[A-Z][0-9]{{2}}|(?:CL|AD|SP)[0-9]{{2}}|ML[0-9]{{3}})$).")
         if not VERSION_SEG_RE.fullmatch(ver_seg):
             errors.append(f"{norm_path}: invalid version segment {ver_seg!r} (expected v<integer>).")
         if not SUBMISSION_ID_RE.fullmatch(sub_id_seg):
