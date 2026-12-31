@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml117-v1-case1-wren-opt-20",
+  "race_id": "ML117",
+  "spec_version": 1,
+  "case_id": "ML117-1",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 20,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "90178c4370d16b66e202bd7f22d8cb3d200aac84e9d70bfb77865f9526f39c98",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1909",
+  "notes": "Reduces ML117-1 (F(4,3) 1D B^T_6, 6->6) from 21 to 20 ops (-1 / -4.8%, max_l1=10/18). Removes redundant doubling node t18 = add(t5, t5) from the reference DAG by reusing t7 = add(t5, t5) directly for both out[3] and out[4]. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.ArithmeticCircuit.checkLinearDAG_sound, accepted: true, cost: 20)."
+}
