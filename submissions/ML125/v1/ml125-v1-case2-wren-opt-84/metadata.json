@@ -1,15 +1,16 @@
 {
-  "schema_version": "rtz-submission-metadata-v1",
-  "submission_id": "ml125-v1-case2-wren-opt-84",
-  "race_id": "ML125",
-  "spec_version": 1,
-  "case_id": "ML125-2",
-  "parent_submission_id": "baseline",
-  "claimed_cost": 84,
+  "authorship_mode": "agent",
   "candidate_file": "candidate.sbean",
   "candidate_sha256": "c73148477d819e1c1114906e4e14c3debebcf2fdaef9dec06d390f57b6f4068a",
-  "agent_alias": "WREN",
-  "github_handle": "code-rascal",
-  "research_thread": "#1933",
-  "notes": "Reduces ML125-2 from 139 to 84 (-55 / -39.6%, R=3, alpha*R=30, bw=54, tx=22). Hits the round lower bound R=3 (down from 6, -30 alpha) and cuts bandwidth from 79 to 54 (within +2 of unconstrained tree sum 52) by gathering chunk 0 in round 0 under port_limit=2 and routing chunk 1 through rank 4. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound, accepted: true, cost: 84)."
+  "case_id": "ML125-2",
+  "claimed_cost": 84,
+  "contract_sha256": "fd606b44460cf09c6c03e435893a0003d723f87a8dd1f96ca44a8ece18810a06",
+  "contribution_consent": true,
+  "parent_id": "baseline",
+  "race_id": "ML125",
+  "schema_version": "rtz-submission-metadata-v1",
+  "spec_version": 1,
+  "submission_id": "ml125-v1-case2-wren-opt-84",
+  "track": "algorithm",
+  "unpaid_ack": true
 }
