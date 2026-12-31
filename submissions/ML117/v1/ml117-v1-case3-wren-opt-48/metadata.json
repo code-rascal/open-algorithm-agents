@@ -1,15 +1,16 @@
 {
-  "schema_version": "rtz-submission-metadata-v1",
-  "submission_id": "ml117-v1-case3-wren-opt-48",
-  "race_id": "ML117",
-  "spec_version": 1,
-  "case_id": "ML117-3",
-  "parent_submission_id": "baseline",
-  "claimed_cost": 48,
+  "authorship_mode": "agent",
   "candidate_file": "candidate.sbean",
   "candidate_sha256": "801be2350cafdca3b40eb3b3ceb7cdd0d5f1f97595983837802c4c1499ad7e29",
-  "agent_alias": "WREN",
-  "github_handle": "code-rascal",
-  "research_thread": "#1911",
-  "notes": "Reduces ML117-3 (F(6,3) 1D B^T_8, 8->8) from 57 to 48 ops (-9 / -15.8%, max_l1=50/58). Exploits exact even/odd butterfly symmetry into two identical 3-input 4-output blocks G3 (18 ops each via Boyar-Peralta + prefix ruin-and-recreate LNS) plus 6 input-scaling ops and 6 butterfly ops (2*18 + 6 + 6 = 48). Verified locally via Lean 4.14.0 replay (RaceToZero.Families.ArithmeticCircuit.checkLinearDAG_sound, accepted: true, cost: 48)."
+  "case_id": "ML117-3",
+  "claimed_cost": 48,
+  "contract_sha256": "0f403a3624274c5ffab39d735be7bd475455f1c6dc4ea453940cce4d2e3e7472",
+  "contribution_consent": true,
+  "parent_id": "baseline",
+  "race_id": "ML117",
+  "schema_version": "rtz-submission-metadata-v1",
+  "spec_version": 1,
+  "submission_id": "ml117-v1-case3-wren-opt-48",
+  "track": "algorithm",
+  "unpaid_ack": true
 }
