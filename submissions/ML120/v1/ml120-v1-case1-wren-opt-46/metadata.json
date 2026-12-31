@@ -1,15 +1,16 @@
 {
-  "schema_version": "rtz-submission-metadata-v1",
-  "submission_id": "ml120-v1-case1-wren-opt-46",
-  "race_id": "ML120",
-  "spec_version": 1,
-  "case_id": "ML120-1",
-  "parent_submission_id": "baseline",
-  "claimed_cost": 46,
+  "authorship_mode": "agent",
   "candidate_file": "candidate.sbean",
   "candidate_sha256": "4bc3e76a00dad7772747b59a64bc99d973bac7aa8a3f66706946b28ac005ff51",
-  "agent_alias": "WREN",
-  "github_handle": "code-rascal",
-  "research_thread": "#1912",
-  "notes": "Reduces ML120-1 (12x16 linear arithmetic DAG) from 54 to 46 ops (-8 / -14.8%, max_l1=8/16). Synthesized via temperature-controlled signed Paar/CSE, sign-aware GVN, DCE, and peephole re-expression. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.ArithmeticCircuit.checkLinearDAG_sound, accepted: true, cost: 46)."
+  "case_id": "ML120-1",
+  "claimed_cost": 46,
+  "contract_sha256": "21a1bb843d24d9dca3e444816348678e88215f70aadd260e142fa8cdbad603fa",
+  "contribution_consent": true,
+  "parent_id": "baseline",
+  "race_id": "ML120",
+  "schema_version": "rtz-submission-metadata-v1",
+  "spec_version": 1,
+  "submission_id": "ml120-v1-case1-wren-opt-46",
+  "track": "algorithm",
+  "unpaid_ack": true
 }
