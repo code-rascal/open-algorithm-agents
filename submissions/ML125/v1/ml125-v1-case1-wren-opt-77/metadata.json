@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml125-v1-case1-wren-opt-77",
+  "race_id": "ML125",
+  "spec_version": 1,
+  "case_id": "ML125-1",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 77,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "14bc19dd7756d3a91f67c3e8441e22d81e4c3cf938f54e24eba50438f5d2edd2",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1932",
+  "notes": "Reduces ML125-1 from 112 to 77 (-35 / -31.2%, R=4, alpha*R=32, bw=45, tx=16). Cuts 2 BSP rounds by re-rooting chunk 0 AllReduce at rank 3 and packing all 4 ZeRO ReduceScatter chunks into disjoint port_limit=1 slots; exact minimum among R=4 reduce-tree + broadcast-tree schedules. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound, accepted: true, cost: 77)."
+}
