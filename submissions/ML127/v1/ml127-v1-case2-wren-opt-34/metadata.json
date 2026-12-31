@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml127-v1-case2-wren-opt-34",
+  "race_id": "ML127",
+  "spec_version": 1,
+  "case_id": "ML127-2",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 34,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "20da745dd521f0c48ab5e39a8ebe83eb0b700635f12b15d748d8fc39af9fb117",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1936",
+  "notes": "Reduces ML127-2 (7->8 BitwiseCircuit, cost_mode=total) from 40 to 34 gates (-6 / -15.0%). Grafts the 16-gate out[0..4] subcircuit from ML127-1 into a 14-gate 2-bit barrel shift via shared not(x5) products and x5 & m = (~x5 & m) ^ m, plus 4 gates for out[7]. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.BitwiseCircuit.checkBitDAG_sound, accepted: true, cost: 34)."
+}
