@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml125-v1-case3-wren-opt-119",
+  "race_id": "ML125",
+  "spec_version": 1,
+  "case_id": "ML125-3",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 119,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "4501fcdd44c1f975552d7ceb738af7afcfc2a4cbb3cde7a59f064f89f473ca01",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1934",
+  "notes": "Reduces ML125-3 from 230 to 119 (-111 / -48.3%, R=4, alpha*R=40, bw=79, tx=33). Eliminates 7 BSP rounds (11->4, -70 alpha) and 41 bandwidth cost by rooting chunk 0 AllReduce at rank 2 and coalescing intra-cluster ReduceScatter transfers inside {0..3} and {4..7} before crossing high-cost inter-cluster edges. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound, accepted: true, cost: 119)."
+}
