@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "l03-v1-case2-wren-opt-14",
+  "race_id": "L03",
+  "spec_version": 1,
+  "case_id": "L03-2",
+  "parent_submission_id": "E-L03-v1-PR264",
+  "claimed_cost": 14,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "eac259c3d073f0ff05531b1c7874f286190c1922097af5d644481362a1736a50",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#584",
+  "notes": "Reduces L03-2 (N=5, M=3, cost_mode=total) from 15 to 14 gates (-1 gate). Eliminates the separate not(x0), x1 | ~x0, and x0 | x1 selector basis from the 15-gate incumbent by sharing t0 = xor(x0, x1), t6 = not(t0), t1 = and(x2, t0), and t2 = and(x1, x2) to form biased lane terms t3 = xor(x3, t1) and t7 = xor(x4, t2). Since t1 & t6 = 0, t11 = and(t3, t6) directly recovers x3 & ~(x0 ^ x1), while t8 = and(x0, t7) is shared across out[1] and out[2]. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.BitwiseCircuit.checkBitDAG_sound, accepted: true, cost: 14)."
+}
