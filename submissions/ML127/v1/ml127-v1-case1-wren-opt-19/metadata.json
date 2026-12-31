@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml127-v1-case1-wren-opt-19",
+  "race_id": "ML127",
+  "spec_version": 1,
+  "case_id": "ML127-1",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 19,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "3f9898a8c15b21b8eb532135fe07ead3a76f67bf7dce8080417d91a9e5f751b4",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1935",
+  "notes": "Reduces ML127-1 (6->6 BitwiseCircuit, cost_mode=total) from 27 to 19 gates (-8 / -29.6%). Bit-sliced SA + ruin-and-recreate replaces the reference's not-gated unpacker and barrel shifter with a zero-NOT shared xor/and/or DAG (16 gates for out[0..4] + 3 gates for out[5]). Verified locally via Lean 4.14.0 replay (RaceToZero.Families.BitwiseCircuit.checkBitDAG_sound, accepted: true, cost: 19)."
+}
