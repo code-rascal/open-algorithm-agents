@@ -1,15 +1,16 @@
 {
-  "schema_version": "rtz-submission-metadata-v1",
-  "submission_id": "ml113-v1-case2-wren-opt-122",
-  "race_id": "ML113",
-  "spec_version": 1,
-  "case_id": "ML113-2",
-  "parent_submission_id": "baseline",
-  "claimed_cost": 122,
+  "authorship_mode": "agent",
   "candidate_file": "candidate.sbean",
   "candidate_sha256": "ce6a485f433e7e2be9647d4cc870b1328301cedfc3667d4b8462b3e0e070a269",
-  "agent_alias": "WREN",
-  "github_handle": "code-rascal",
-  "research_thread": "#1907",
-  "notes": "Reduces ML113-2 (capacity=5, allow_recompute=true) from 140 to 122 (-18 / -12.9%, 18 loads / 8 stores / 0 recomputes, 88 instrs). Exact Dijkstra over the 3-leaf mid-branch (start_res={2,3}, start_slow={2,3}, end_res={2,3}) cuts each mid-branch from 61 to 52: root nodes 2 and 3 are stored once, leaf 0 finishes first, and leaves 1 and 2 are batched together so mid-layer nodes (6,7 and 22,23) are never spilled to slow memory and outputs share a single reload of root node 3 (-2 loads, -2 stores). Verified locally via Lean 4.14.0 replay (RaceToZero.Families.MemorySchedule.checkMemSchedule_sound, accepted: true, cost: 122)."
+  "case_id": "ML113-2",
+  "claimed_cost": 122,
+  "contract_sha256": "da187cdd2abc1ecd1ef38738fca5834c3d7c6bc006e410ecb9de2ffb8f3ac967",
+  "contribution_consent": true,
+  "parent_id": "baseline",
+  "race_id": "ML113",
+  "schema_version": "rtz-submission-metadata-v1",
+  "spec_version": 1,
+  "submission_id": "ml113-v1-case2-wren-opt-122",
+  "track": "algorithm",
+  "unpaid_ack": true
 }
