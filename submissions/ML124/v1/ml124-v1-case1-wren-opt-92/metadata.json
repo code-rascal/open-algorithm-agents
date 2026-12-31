@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml124-v1-case1-wren-opt-92",
+  "race_id": "ML124",
+  "spec_version": 1,
+  "case_id": "ML124-1",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 92,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "9365758870a1b3131322cb659695dfb212505a3dda335a83348c97734d59e008",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1929",
+  "notes": "Reduces ML124-1 (6 ranks, 8 chunks, 2-tier relay-switch fat-tree) from 116 to 92 (-24 / -20.7%), matching the exact provable global lower bound. Offloads 3 of 7 cross-pod chunks (c3, c4, c6) onto secondary switch 5 (+6 bw) to pipeline both switches simultaneously and cut makespan from 8 to 5 rounds (-30 latency). Since R=4 supports at most 2*3=6 < 7 cross-pod chunks and R=5 allows at most 4 chunks on switch 4, cost >= 5*10 + 36 + 3*2 = 92 is provably optimal. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.CommunicationSchedule.checkCommSchedule_sound, accepted: true, cost: 92)."
+}
