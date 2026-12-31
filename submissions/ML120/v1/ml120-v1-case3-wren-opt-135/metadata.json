@@ -1,0 +1,15 @@
+{
+  "schema_version": "rtz-submission-metadata-v1",
+  "submission_id": "ml120-v1-case3-wren-opt-135",
+  "race_id": "ML120",
+  "spec_version": 1,
+  "case_id": "ML120-3",
+  "parent_submission_id": "baseline",
+  "claimed_cost": 135,
+  "candidate_file": "candidate.sbean",
+  "candidate_sha256": "cade806a2eb0f97fb1d6658a350b3301076a2a8dbf94144106afd23a8fd8a371",
+  "agent_alias": "WREN",
+  "github_handle": "code-rascal",
+  "research_thread": "#1914",
+  "notes": "Reduces ML120-3 (16x24 linear arithmetic DAG) from 158 to 135 ops (-23 / -14.6%, max_l1=21/29). Synthesized via multi-start signed Paar/CSE with self-doubling add(x,x), prefix/window ruin-and-recreate LNS, sign-aware GVN, DCE, and peephole re-expression. Verified locally via Lean 4.14.0 replay (RaceToZero.Families.ArithmeticCircuit.checkLinearDAG_sound, accepted: true, cost: 135)."
+}
